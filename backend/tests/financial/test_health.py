@@ -27,23 +27,33 @@ def _active(data: fh.HealthInput) -> set[str]:
 
 
 def test_discovery_example_alerts():
+    # $100k total, $5k contingency left of $10k, $30k spent: work budget = 100k − 5k = 95k.
     r = fh.calculate(_input())
     assert fh.pct_out(r.contingency_left_pct) == "50.00"
-    assert fh.pct_out(r.work_left_pct) == "70.00"
+    assert r.work_budget == D("95000")
+    assert fh.pct_out(r.work_left_pct) == "68.42"
     assert _active(_input()) == {fh.HEALTH}
 
 
 def test_no_buffer_and_exact_boundary():
-    # 70% left against 70% work left: equal is not a shortfall.
-    assert _active(_input(contingency=D("7000"))) == set()
-    assert _active(_input(contingency=D("6999.99"))) == {fh.HEALTH}
+    # Work budget 107k − 7k = 100k, 30k spent → 70% work left; 7k of 10k = 70% left: equal, no alert.
+    assert _active(_input(total_budget=D("107000"), contingency=D("7000"))) == set()
+    assert _active(_input(total_budget=D("107000"), contingency=D("6999.99"))) == {fh.HEALTH}
+
+
+def test_land_and_contingency_are_not_work():
+    data = _input(total_budget=D("200000"), contingency=D("5000"), land_budget=D("95000"), land_spent=D("95000"),
+                  lines=(fh.Line(approved=D("30000")), fh.Line(land_closed=D("95000"))))
+    r = fh.calculate(data)
+    assert (r.work_budget, r.work_spent) == (D("100000"), D("30000"))
+    assert fh.pct_out(r.work_left_dollars_pct) == "70.00"
 
 
 def test_uses_whichever_shows_more_work_left():
     r = fh.calculate(_input(milestones_total=10, milestones_completed=1))
     assert (r.work_left_basis, fh.pct_out(r.work_left_pct)) == ("physical", "90.00")
     r = fh.calculate(_input(milestones_total=10, milestones_completed=9))
-    assert (r.work_left_basis, fh.pct_out(r.work_left_pct)) == ("dollars", "70.00")
+    assert (r.work_left_basis, fh.pct_out(r.work_left_pct)) == ("dollars", "68.42")
 
 
 def test_committed_then_paid_counts_once():

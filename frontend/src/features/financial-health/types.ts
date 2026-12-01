@@ -58,6 +58,9 @@ export interface FinancialHealth {
   milestones_completed: number;
   total_budget: string;
   spent: string;
+  /** Total − land − contingency: what work left (dollars) is measured against. */
+  work_budget: string;
+  work_spent: string;
   spent_committed: string;
   spent_approved: string;
   spent_sent: string;

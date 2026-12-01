@@ -4,7 +4,9 @@ Pure: no database, no settings lookup, no clock. `financial_health_service`
 feeds it and acts on the result.
 
   contingency left %  = contingency now ÷ contingency at groundbreaking
-  work left % ($)     = budget not yet spent ÷ total budget
+  work budget         = total budget − land − contingency (the contingency base)
+  work left % ($)     = work budget not yet spent ÷ work budget (land and
+                        contingency are not work, so neither counts)
   work left % (phys.) = milestones not complete ÷ milestones
   work left %         = whichever is higher
   health alert        = contingency left % < work left %  (no buffer)
@@ -50,6 +52,8 @@ class HealthInput:
     milestones_completed: int = 0
     near_zero_percent: Decimal = Decimal("5")
     reserve: Decimal | None = None
+    land_budget: Decimal = ZERO   # land lines: not work
+    land_spent: Decimal = ZERO    # land closings already counted in spent
     live: bool = True  # baselined, and not completed / cancelled / archived
 
 
@@ -69,6 +73,8 @@ class HealthResult:
     work_left_pct: Decimal | None
     work_left_basis: str | None  # "dollars" | "physical"
     spent: Decimal
+    work_budget: Decimal
+    work_spent: Decimal
     committed: Decimal   # committed at award, not yet approved
     approved: Decimal    # approved for payment, not yet sent
     sent: Decimal        # sent to finance
@@ -109,6 +115,8 @@ def from_row(row: dict) -> HealthInput:
         milestones_completed=int(row.get("milestones_completed") or 0),
         near_zero_percent=dec(row.get("near_zero_percent", 5)),
         reserve=None if row.get("reserve") is None else dec(row["reserve"]),
+        land_budget=dec(row.get("land_budget")),
+        land_spent=dec(row.get("land_spent")),
         live=(
             row.get("budget_status") == "baselined"
             and row.get("contingency") is not None
@@ -129,9 +137,11 @@ def calculate(data: HealthInput) -> HealthResult:
     if data.contingency_base is not None and data.contingency_base > 0:
         left = data.contingency * HUNDRED / data.contingency_base
 
+    work_budget = data.total_budget - data.land_budget - data.contingency
+    work_spent = max(spent - data.land_spent, ZERO)
     dollars = None
-    if data.total_budget > 0:
-        dollars = max(data.total_budget - spent, ZERO) * HUNDRED / data.total_budget
+    if work_budget > 0:
+        dollars = max(work_budget - work_spent, ZERO) * HUNDRED / work_budget
     physical = None
     if data.milestones_total > 0:
         open_ = data.milestones_total - data.milestones_completed
@@ -160,7 +170,8 @@ def calculate(data: HealthInput) -> HealthResult:
             f"Contingency of {amount} is below the {_usd(reserve or ZERO)} reserve for open escrows and property taxes.",
         ),
     )
-    return HealthResult(left, dollars, physical, work, basis, spent, committed, approved, sent, land, checks)
+    return HealthResult(left, dollars, physical, work, basis, spent, work_budget, work_spent,
+                        committed, approved, sent, land, checks)
 
 
 def checks_payload(data: HealthInput, result: HealthResult) -> list[dict]:

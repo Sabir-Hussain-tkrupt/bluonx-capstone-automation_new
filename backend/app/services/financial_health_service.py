@@ -41,6 +41,17 @@ def inputs(db: Client, project_id: str) -> dict:
     row = first(row)
     if not row:
         raise FinancialError(404, "Project not found")
+    # Land is not work: its budget and its closings leave the work-left figure.
+    land = (
+        db.table("budget_lines").select("id, budget_amount").eq("project_id", str(project_id))
+        .eq("line_type", "land").is_("deleted_at", "null").execute()
+    ).data or []
+    row["land_budget"] = str(sum((fh.dec(l["budget_amount"]) for l in land), fh.ZERO))
+    closed = (
+        db.table("land_closings").select("amount").in_("budget_line_id", [str(l["id"]) for l in land])
+        .eq("status", "closed").execute()
+    ).data or [] if land else []
+    row["land_spent"] = str(sum((fh.dec(c["amount"]) for c in closed), fh.ZERO))
     return row
 
 
@@ -150,6 +161,8 @@ def overview(db: Client, project_id: str, user: dict) -> dict:
         "milestones_completed": data.milestones_completed,
         "total_budget": str(fh.cents(data.total_budget)),
         "spent": str(fh.cents(r.spent)),
+        "work_budget": str(fh.cents(r.work_budget)),
+        "work_spent": str(fh.cents(r.work_spent)),
         "spent_committed": str(fh.cents(r.committed)),
         "spent_approved": str(fh.cents(r.approved)),
         "spent_sent": str(fh.cents(r.sent)),

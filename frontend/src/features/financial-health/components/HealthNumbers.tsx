@@ -30,7 +30,7 @@ export function HealthNumbers({ health: h }: { health: FinancialHealth }) {
           label="Work left (dollars)"
           value={formatPercent(h.work_left_dollars_pct)}
           accent={h.work_left_basis === 'dollars' ? 'primary' : 'info'}
-          meta={`${formatMoney(h.spent)} spent of ${formatMoney(h.total_budget)}`}
+          meta={`${formatMoney(h.work_spent)} spent of ${formatMoney(h.work_budget)} (total − land − contingency)`}
         />
         <StatCard
           label="Work left (physical)"
