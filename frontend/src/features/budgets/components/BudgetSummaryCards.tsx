@@ -1,6 +1,6 @@
 import { StatCard } from '@/components/ui/StatCard';
 import type { BudgetSummary } from '../types';
-import { formatMoney, toCents } from '../utils/money';
+import { formatCents, formatMoney, toCents } from '../utils/money';
 
 interface BudgetSummaryCardsProps {
   summary: BudgetSummary;
@@ -16,6 +16,10 @@ export function BudgetSummaryCards({ summary }: BudgetSummaryCardsProps) {
   const contingencyPct =
     contingencyStart && contingencyStart > 0 ? Math.round((contingencyNow / contingencyStart) * 100) : null;
   const contingencyLow = contingencyNow < 0 || (contingencyPct != null && contingencyPct < 50);
+  // Land is never committed through a bid (title company / bank), so it is not
+  // budget still open to commit: Remaining leaves it out, like the contingency base.
+  const land = toCents(summary.land_total ?? 0);
+  const remaining = toCents(summary.remaining) - land;
 
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
@@ -49,9 +53,9 @@ export function BudgetSummaryCards({ summary }: BudgetSummaryCardsProps) {
       />
       <StatCard
         label="Remaining"
-        value={formatMoney(summary.remaining)}
+        value={formatCents(remaining)}
         accent="success"
-        meta="Total − contingency − committed"
+        meta={`Total − contingency − land − committed${land ? ` (land ${formatCents(land)})` : ''}`}
       />
       <StatCard
         label="Contingency"
