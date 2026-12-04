@@ -67,6 +67,10 @@ def recalculate(db: Client, project_id: str) -> list[str]:
 
 
 async def after_change(db: Client, project_id: Any, email_service: Any = None) -> None:
+    # Phase 8: the cash forecast follows every financial change (open months only).
+    from app.services import cash_flow_service
+
+    await run_in_threadpool(cash_flow_service.safe_recalculate, db, project_id)
     try:
         opened = await run_in_threadpool(recalculate, db, str(project_id))
         if opened:

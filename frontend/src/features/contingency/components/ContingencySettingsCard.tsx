@@ -40,6 +40,7 @@ function ContingencySettingsForm({ initial }: { initial: ContingencySettings }) 
     po: initial.po_number_format ?? 'PO-{YYYY}-{SEQ:05}',
     poc: initial.po_number_format_contract ?? '{CONTRACT}-{SEQ:03}',
     qb: initial.quickbooks_expense_account ?? 'Job Expenses',
+    terms: String(initial.default_payment_terms_days ?? 30),
     days: String(initial.alert_escalation_days ?? ''),
     warning: (initial.alert_recipients?.warning ?? []).join(', '),
     urgent: (initial.alert_recipients?.urgent ?? []).join(', '),
@@ -74,6 +75,11 @@ function ContingencySettingsForm({ initial }: { initial: ContingencySettings }) 
       return;
     }
     const exec = form.exec.trim() ? parseMoneyInput(form.exec) : 'off';
+    const terms = Number(form.terms);
+    if (!Number.isInteger(terms) || terms < 0 || terms > 365) {
+      setAlertError('Default payment terms are 0 to 365 days.');
+      return;
+    }
     if (exec == null || !form.po.includes('{SEQ') || !form.poc.includes('{SEQ') || !form.qb.trim()) {
       setAlertError('Check the payment settings: a valid executive amount, and {SEQ} in both PO formats.');
       return;
@@ -94,6 +100,7 @@ function ContingencySettingsForm({ initial }: { initial: ContingencySettings }) 
         po_number_format: form.po.trim(),
         po_number_format_contract: form.poc.trim(),
         quickbooks_expense_account: form.qb.trim(),
+        default_payment_terms_days: terms,
         alert_recipients: { warning: toList(form.warning), urgent: toList(form.urgent), critical: toList(form.critical) },
         finance_emails: toList(form.finance),
         sales_emails: toList(form.sales),
@@ -194,6 +201,9 @@ function ContingencySettingsForm({ initial }: { initial: ContingencySettings }) 
           className="md:col-span-2"
         >
           <TextInput id="cs-land" value={form.land} onChange={set('land')} />
+        </FormField>
+        <FormField label="Default payment terms (days)" htmlFor="cs-terms" hint="New lines and cash flow. 30 days moves cash one month on.">
+          <TextInput id="cs-terms" inputMode="numeric" value={form.terms} onChange={set('terms')} />
         </FormField>
         <FormField label="QuickBooks expense account" htmlFor="cs-qb" hint="Used in the QuickBooks export.">
           <TextInput id="cs-qb" value={form.qb} onChange={set('qb')} />

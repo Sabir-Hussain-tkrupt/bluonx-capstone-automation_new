@@ -41,6 +41,7 @@ import { VarianceDetailModal } from '@/features/variances/components/VarianceDet
 import { VarianceFormModal } from '@/features/variances/components/VarianceFormModal';
 import { VarianceList } from '@/features/variances/components/VarianceList';
 import { PaymentRequestModal } from '@/features/payments/components/PaymentRequestModal';
+import { ContractTermsModal } from '@/features/cash-flow/components/ContractTermsModal';
 import { useContingencySettings } from '@/features/contingency/hooks/useContingency';
 
 interface BudgetTabProps {
@@ -83,6 +84,7 @@ export function BudgetTab({ projectId, readOnly = false }: BudgetTabProps) {
   const [varianceParent, setVarianceParent] = useState<BudgetLine | null>(null);
   const [openVarianceId, setOpenVarianceId] = useState<string | null>(null);
   const [payLine, setPayLine] = useState<BudgetLine | null>(null);
+  const [termsLine, setTermsLine] = useState<BudgetLine | null>(null);
   const [closingsLine, setClosingsLine] = useState<BudgetLine | null>(null);
   const [removeTarget, setRemoveTarget] = useState<BudgetLine | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -412,6 +414,7 @@ export function BudgetTab({ projectId, readOnly = false }: BudgetTabProps) {
               onAddVariance: setVarianceParent,
               onOpenVariance: setOpenVarianceId,
               onPay: setPayLine,
+              onContractTerms: setTermsLine,
             }}
           />
         )
@@ -443,6 +446,7 @@ export function BudgetTab({ projectId, readOnly = false }: BudgetTabProps) {
           onClose={() => setVarianceParent(null)}
         />
       )}
+      {termsLine && <ContractTermsModal key={termsLine.id} line={termsLine} onClose={() => setTermsLine(null)} />}
       {payLine && <PaymentRequestModal key={payLine.id} line={payLine} onClose={() => setPayLine(null)} />}
       {openVarianceId && (
         <VarianceDetailModal

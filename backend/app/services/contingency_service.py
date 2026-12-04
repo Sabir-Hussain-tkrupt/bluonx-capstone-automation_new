@@ -57,6 +57,7 @@ SETTING_DEFAULTS: dict[str, Any] = {
     "po_number_format_contract": "{CONTRACT}-{SEQ:03}",
     "quickbooks_expense_account": "Job Expenses",
     "bond_renewal_reminder_days": 60,
+    "default_payment_terms_days": 30,
     "finance_emails": [],
     "sales_emails": [],
 }

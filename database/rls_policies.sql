@@ -895,6 +895,25 @@ END $$;
 
 
 -- ============================================================================
+-- CASH FLOW RLS (v4.9 — migration 20261204_financial_phase8_cash_flow)
+-- ============================================================================
+DO $$
+DECLARE t TEXT;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['budget_line_date_changes', 'line_date_proposals'] LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM anon', t);
+    EXECUTE format('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.%I FROM authenticated', t);
+    EXECUTE format('GRANT SELECT ON TABLE public.%I TO authenticated', t);
+    EXECUTE format('GRANT ALL ON TABLE public.%I TO service_role', t);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', t || '_select_authenticated', t);
+    EXECUTE format('CREATE POLICY %I ON public.%I FOR SELECT TO authenticated USING ((SELECT private.is_active_user()))',
+                   t || '_select_authenticated', t);
+  END LOOP;
+END $$;
+
+
+-- ============================================================================
 -- STEP 6: VERIFICATION QUERY
 -- ============================================================================
 -- Run this after applying the migration to confirm RLS is enabled on

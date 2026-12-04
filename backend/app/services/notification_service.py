@@ -57,6 +57,8 @@ NOTIFICATION_TYPES: frozenset[str] = frozenset({
     # Financial Phase 7: long-tail items
     "property_tax_due",
     "bond_renewal_due",
+    # Financial Phase 8: cash flow
+    "line_date_proposed",
 })
 
 
@@ -159,6 +161,9 @@ def build_notification_deep_link(notification: dict, db) -> str | None:
 
     if ref_type == "vendors":
         return f"/vendors/{ref_id}"
+
+    if ref_type == "cash_flow":
+        return f"/projects/{ref_id}?tab=cash-flow"
 
     if ref_type == "long_tail":
         return f"/projects/{ref_id}?tab=long-tail"

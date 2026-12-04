@@ -132,11 +132,13 @@ async def add_line(
     """Add a line without a task: land, permit, impact fee, soft cost, long-tail,
     or an internal T&M portion (admin only)."""
     try:
-        return await run_in_threadpool(
+        line = await run_in_threadpool(
             budget_service.add_line, db, project_id=str(project_id), payload=payload, actor_id=user["user_id"]
         )
     except FinancialError as exc:
         raise _http(exc) from exc
+    await financial_health_service.after_change(db, project_id)
+    return line
 
 
 @router.put("/projects/{project_id}/budget/lines/order")
@@ -166,11 +168,14 @@ async def update_line(
 ):
     """Edit amount (draft), dates, payment terms, cash bucket, heading (admin only)."""
     try:
-        return await run_in_threadpool(
+        line = await run_in_threadpool(
             budget_service.update_line, db, line_id=str(line_id), payload=payload, actor_id=user["user_id"]
         )
     except FinancialError as exc:
         raise _http(exc) from exc
+    # New dates or terms re-spread the line's cash over the open months.
+    await financial_health_service.after_change(db, line.get("project_id"))
+    return line
 
 
 @router.delete("/budget-lines/{line_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -181,9 +186,11 @@ async def remove_line(
 ):
     """Remove a line that is not needed (admin only). Task lines go with their task."""
     try:
+        line = await run_in_threadpool(budget_service.get_line, db, str(line_id))
         await run_in_threadpool(budget_service.remove_line, db, line_id=str(line_id), actor_id=user["user_id"])
     except FinancialError as exc:
         raise _http(exc) from exc
+    await financial_health_service.after_change(db, line.get("project_id"))
 
 
 # ── Land closings ───────────────────────────────────────────────────────────

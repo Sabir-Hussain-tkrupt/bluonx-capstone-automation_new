@@ -448,7 +448,7 @@ def reschedule(milestone_id: str, *, actor_user_id: str, end_date: date, db: Cli
             f"New end date ({end_date.isoformat()}) is in the past "
             f"(today is {today.isoformat()}).",
         )
-    return _transition(
+    row = _transition(
         milestone_id,
         action=_ACTION_RESCHEDULE,
         actor_user_id=actor_user_id,
@@ -456,6 +456,15 @@ def reschedule(milestone_id: str, *, actor_user_id: str, end_date: date, db: Cli
         db=db,
         new_end_date=end_date,
     )
+    # Phase 8: a later milestone end proposes a new budget line end date; the
+    # project manager confirms it before the cash flow is re-spread.
+    from app.services import cash_flow_service
+
+    cash_flow_service.propose_from_milestone(
+        db, task_id=row.get("task_id"), milestone_id=milestone_id, new_end=end_date, actor_id=actor_user_id,
+    )
+    return row
+
 
 
 def cancel_milestone(milestone_id: str, *, actor_user_id: str, db: Client) -> dict:

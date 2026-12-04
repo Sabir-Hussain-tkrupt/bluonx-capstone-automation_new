@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router-dom';
 import {
   CircleAlert,
   BadgeDollarSign,
+  ChartColumnBig,
   Diff,
   FileText,
   Flag,
@@ -116,6 +117,12 @@ export function DashboardLayout() {
             label: 'Payments',
             href: ROUTES.PAYMENTS,
             icon: <BadgeDollarSign className="h-5 w-5" aria-hidden="true" />,
+          },
+          {
+            id: 'cash-flow',
+            label: 'Cash Flow',
+            href: ROUTES.CASH_FLOW,
+            icon: <ChartColumnBig className="h-5 w-5" aria-hidden="true" />,
           },
           {
             id: 'financial-alerts',

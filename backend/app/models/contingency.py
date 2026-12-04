@@ -91,6 +91,7 @@ class ContingencySettingsUpdate(BluOnXBase):
     po_number_format_contract: str | None = Field(default=None, min_length=1, max_length=40)
     quickbooks_expense_account: str | None = Field(default=None, min_length=1, max_length=100)
     bond_renewal_reminder_days: int | None = Field(default=None, ge=1, le=365)
+    default_payment_terms_days: int | None = Field(default=None, ge=0, le=365)
     finance_emails: list[str] | None = None
     sales_emails: list[str] | None = None
 
