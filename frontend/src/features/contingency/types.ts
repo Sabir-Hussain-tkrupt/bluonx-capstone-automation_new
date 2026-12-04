@@ -149,6 +149,7 @@ export interface ContingencySettings {
   po_number_format_contract: string;
   quickbooks_expense_account: string;
   bond_renewal_reminder_days: number | string;
+  default_payment_terms_days: number | string;
   finance_emails: string[];
   sales_emails: string[];
 }

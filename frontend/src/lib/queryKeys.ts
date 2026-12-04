@@ -239,6 +239,15 @@ export const queryKeys = {
     health: (projectId: string) => [...queryKeys.budgets.project(projectId), 'health'] as const,
   },
 
+  cashFlow: {
+    all: ['cash_flow'] as const,
+    project: (projectId: string, group: string) => [...queryKeys.cashFlow.all, 'project', projectId, group] as const,
+    portfolio: (params: object) => [...queryKeys.cashFlow.all, 'portfolio', params] as const,
+    period: (month: string, projectId?: string) => [...queryKeys.cashFlow.all, 'period', month, projectId ?? ''] as const,
+    months: () => [...queryKeys.cashFlow.all, 'months'] as const,
+    items: () => [...queryKeys.cashFlow.all, 'items'] as const,
+  },
+
   longTail: {
     all: ['long_tail'] as const,
     project: (projectId: string) => [...queryKeys.longTail.all, 'project', projectId] as const,

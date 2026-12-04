@@ -1,6 +1,6 @@
 import { Fragment, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { BadgeDollarSign,
+import { FileText, BadgeDollarSign,
   ArrowDown,
   ArrowUp,
   CornerDownRight,
@@ -30,6 +30,7 @@ export interface BudgetTableActions {
   onAddVariance: (line: BudgetLine) => void;
   onOpenVariance: (varianceId: string) => void;
   onPay?: (line: BudgetLine) => void;
+  onContractTerms?: (line: BudgetLine) => void;
 }
 
 interface BudgetTableProps {
@@ -279,6 +280,11 @@ function BudgetRow({ projectId, line, canEdit, canAddVariance, canPay, canMoveUp
               {payable && (
                 <DropdownMenuItem icon={<BadgeDollarSign className="h-4 w-4" />} onClick={() => actions.onPay?.(line)}>
                   Approve for payment
+                </DropdownMenuItem>
+              )}
+              {canEdit && line.contract_id && actions.onContractTerms && (
+                <DropdownMenuItem icon={<FileText className="h-4 w-4" />} onClick={() => actions.onContractTerms?.(line)}>
+                  Contract terms
                 </DropdownMenuItem>
               )}
               {canHaveVariance && (

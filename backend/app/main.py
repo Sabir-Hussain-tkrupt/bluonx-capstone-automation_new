@@ -34,6 +34,7 @@ from app.routers import (
     financial_health,
     payments,
     long_tail,
+    cash_flow,
     contract_signers,
     contracts,
     docusign_health,
@@ -165,6 +166,7 @@ app.include_router(variances.router, prefix=_v1, tags=["Variances"])
 app.include_router(financial_health.router, prefix=_v1, tags=["Financial Health"])
 app.include_router(payments.router, prefix=_v1, tags=["Payments"])
 app.include_router(long_tail.router, prefix=_v1, tags=["Long-tail"])
+app.include_router(cash_flow.router, prefix=_v1, tags=["Cash flow"])
 app.include_router(budget_templates.router, prefix=_v1, tags=["Budget Templates"])
 app.include_router(internal_invoices.router, prefix=_v1, tags=["Internal Invoices"])
 app.include_router(project_notes.router, prefix=_v1, tags=["Project Notes"])
