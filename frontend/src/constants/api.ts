@@ -87,6 +87,12 @@ export const API_ENDPOINTS = {
   PROJECT_BIDDING_REOPEN: (projectId: string) => `/projects/${projectId}/bidding/reopen`,
   CONTINGENCY_SETTINGS: '/financial-settings/contingency',
 
+  // Financial module — owner dashboard (Phase 9)
+  OWNER_PROJECT: (projectId: string) => `/owner/projects/${projectId}`,
+  OWNER_SUMMARY: '/owner/summary',
+  OWNER_REFRESH: '/owner/refresh',
+  OWNER_SEND_SUMMARY: '/owner/weekly-summary/send',
+
   // Financial module — cash flow (Phase 8)
   PROJECT_CASH_FLOW: (projectId: string) => `/projects/${projectId}/cash-flow`,
   CASH_FLOW: '/cash-flow',

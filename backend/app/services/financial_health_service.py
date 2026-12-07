@@ -56,14 +56,42 @@ def inputs(db: Client, project_id: str) -> dict:
 
 
 def recalculate(db: Client, project_id: str) -> list[str]:
-    """Recalculate and sync the alerts. Returns the ids of new alerts."""
-    data = fh.from_row(inputs(db, project_id))
+    """Recalculate, sync the alerts and save the dashboard snapshot. Returns the
+    ids of new alerts."""
+    row = inputs(db, project_id)
+    data = fh.from_row(row)
     result = fh.calculate(data)
-    return call_rpc(
+    opened = call_rpc(
         db, "fn_sync_financial_alerts",
         {"p_project_id": str(project_id), "p_checks": fh.checks_payload(data, result)},
         "The financial alerts could not be updated.",
     ) or []
+    save_snapshot(db, project_id, row, data, result)
+    return opened
+
+
+def save_snapshot(db: Client, project_id: str, row: dict, data: fh.HealthInput, r: fh.HealthResult) -> None:
+    """Phase 9: the owner dashboard reads this, so its status always matches the alerts."""
+    try:
+        active = {c.type for c in r.checks if c.active}
+        live_alerts = (
+            db.table("financial_alerts").select("alert_type, status").eq("project_id", str(project_id))
+            .in_("alert_type", list(fh.ALERT_TYPES)).in_("status", ["open", "acknowledged", "proceed_approved", "on_hold"])
+            .execute()
+        ).data or []
+        approved = {a["alert_type"] for a in live_alerts if a["status"] == "proceed_approved"}
+        status = fh.owner_status(live=data.live, on_hold=row.get("status") == "on_hold", active=active,
+                                 proceed_approved=approved)
+        db.table("project_health_snapshots").upsert({
+            "project_id": str(project_id), "status": status, "active_checks": sorted(active),
+            "contingency_left_pct": fh.pct_out(r.contingency_left_pct), "work_left_pct": fh.pct_out(r.work_left_pct),
+            "work_left_dollars_pct": fh.pct_out(r.work_left_dollars_pct),
+            "work_left_physical_pct": fh.pct_out(r.work_left_physical_pct),
+            "spent": str(fh.cents(r.spent)), "work_budget": str(fh.cents(r.work_budget)),
+            "work_spent": str(fh.cents(r.work_spent)), "computed_at": "now()",
+        }, on_conflict="project_id").execute()
+    except Exception:  # noqa: BLE001 - the dashboard refreshes on the next recalculation
+        logger.exception("Financial health: dashboard snapshot failed for project %s", project_id)
 
 
 async def after_change(db: Client, project_id: Any, email_service: Any = None) -> None:
@@ -174,6 +202,7 @@ def overview(db: Client, project_id: str, user: dict) -> dict:
         "reserve": None if data.reserve is None else str(fh.cents(data.reserve)),
         "near_zero_percent": str(data.near_zero_percent),
         "manager_id": row.get("manager_id"),
+        "business_entity": (get_project(db, project_id) or {}).get("business_entity"),
         "field_manager_id": row.get("field_manager_id"),
         "team": _team(db),
         "alerts": alerts,
@@ -197,6 +226,9 @@ def update_setup(db: Client, *, project_id: str, changes: dict, actor_id: str) -
             if not any(m["id"] == value and set(m["roles"]) & set(role) for m in _team(db)):
                 raise FinancialError(422, "The selected person does not hold the required role.")
         update[key] = value
+    if "business_entity" in changes:
+        # Phase 9: Blu OnX (land / horizontal) or Capstone (vertical) view on the owner dashboard.
+        update["business_entity"] = changes["business_entity"]
     if "reserve" in changes:
         update["long_tail_reserve_amount"] = None if changes["reserve"] is None else str(changes["reserve"])
         update["long_tail_reserve_updated_at"] = "now()"

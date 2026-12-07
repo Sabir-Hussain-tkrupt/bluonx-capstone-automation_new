@@ -1,0 +1,17 @@
+{{ company_name | default("BluOnX Development LLC") }}
+================================================================
+
+*** OWNER SUMMARY: {{ date }} ***
+
+{% if at_risk %}{{ at_risk | length }} project(s) at risk (using contingency faster than the work is done): {{ at_risk | map(attribute="name") | join(", ") }}.{% else %}No project is at risk.{% endif %}
+
+The full summary is attached as PDF and Excel.
+
+{% for label, t, rows in groups %}
+{{ label }}: {{ t.projects }} project(s), budget {{ usd(t.total_budget) }}, spent {{ usd(t.spent) }}, contingency {{ usd(t.contingency_now) }} of {{ usd(t.contingency_start) }}
+{% for r in rows %}
+  - {{ r.name }}: {{ labels[r.health_status] }}, {{ pct(r.complete_dollars_pct) }} spent, {{ pct(r.contingency_left_pct) }} contingency left
+{% endfor %}
+
+{% endfor %}
+Owner dashboard: {{ link }}

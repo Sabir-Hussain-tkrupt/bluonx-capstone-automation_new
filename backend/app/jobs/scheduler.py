@@ -50,6 +50,7 @@ KNOWN_JOB_IDS = (
     "financial_health_sweep",
     "finance_daily_summary",
     "long_tail_reminders",
+    "owner_weekly_summary",
     "scheduler_self_check",
 )
 
@@ -157,6 +158,7 @@ def start_scheduler() -> None:
         financial_health_sweep,
         holiday_seed,
         long_tail_reminders,
+        owner_weekly_summary,
         insurance_expiration,
         milestone_daily_checkin,
         milestone_no_response,
@@ -175,6 +177,7 @@ def start_scheduler() -> None:
     financial_health_sweep.register(scheduler)
     finance_daily_summary.register(scheduler)
     long_tail_reminders.register(scheduler)
+    owner_weekly_summary.register(scheduler)
     scheduler_self_check.register(scheduler)
 
     global _started_at

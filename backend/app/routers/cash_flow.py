@@ -50,10 +50,11 @@ async def project_cash_flow(
 @router.get("/cash-flow")
 async def portfolio_cash_flow(
     group: Group = "month", start: date | None = None, end: date | None = None,
+    entity: Literal["bluonx", "capstone"] | None = None,
     user: dict = Depends(get_current_active_user), db: Client = Depends(get_supabase),
 ):
     """All projects + company items, by period and bucket, cash in vs out and net."""
-    return await run_in_threadpool(svc.portfolio_view, db, group, start, end)
+    return await run_in_threadpool(svc.portfolio_view, db, group, start, end, entity)
 
 
 @router.get("/cash-flow/period")

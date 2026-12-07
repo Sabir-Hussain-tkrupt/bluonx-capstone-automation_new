@@ -42,6 +42,8 @@ import { FinancialAlertPage } from '@/features/financial-health/pages/FinancialA
 import { FinancialAlertsPage } from '@/features/financial-health/pages/FinancialAlertsPage';
 import { PaymentsPage } from '@/features/payments/pages/PaymentsPage';
 import { CashFlowPage } from '@/features/cash-flow/pages/CashFlowPage';
+import { OwnerDashboardPage } from '@/features/owner/pages/OwnerDashboardPage';
+import { OwnerProjectPage } from '@/features/owner/pages/OwnerProjectPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { UnauthorizedPage } from '@/pages/UnauthorizedPage';
 import { ComponentShowcasePage } from '@/pages/ComponentShowcasePage';
@@ -118,6 +120,8 @@ export function AppRoutes() {
         <Route path={ROUTES.FINANCIAL_ALERTS} element={<FinancialAlertsPage />} />
         <Route path={ROUTES.PAYMENTS} element={<PaymentsPage />} />
         <Route path={ROUTES.CASH_FLOW} element={<CashFlowPage />} />
+        <Route path={ROUTES.OWNER} element={<OwnerDashboardPage />} />
+        <Route path={ROUTES.OWNER_PROJECT} element={<OwnerProjectPage />} />
         <Route path={ROUTES.PAYMENT_DETAIL} element={<PaymentsPage />} />
         <Route path={ROUTES.FINANCIAL_ALERT_DETAIL} element={<FinancialAlertPage />} />
         <Route path={ROUTES.BID_TEMPLATES} element={<BidTemplateListPage />} />

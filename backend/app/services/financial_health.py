@@ -174,6 +174,25 @@ def calculate(data: HealthInput) -> HealthResult:
                         committed, approved, sent, land, checks)
 
 
+# ── 9.2 Owner dashboard status (the same checks as the alerts) ─────────────
+
+ON_TRACK, WATCH, AT_RISK, ON_HOLD, NOT_BASELINED = "on_track", "watch", "at_risk", "on_hold", "not_baselined"
+
+
+def owner_status(*, live: bool, on_hold: bool, active: set[str], proceed_approved: set[str]) -> str:
+    """on_hold: the project is on hold. at_risk: a guardrail check fires (contingency
+    left below work left, near zero, negative, below the reserve) and no manager
+    gave OK to proceed. watch: it fires but OK to proceed was given. on_track:
+    nothing fires (e.g. halfway with half the contingency left)."""
+    if on_hold:
+        return ON_HOLD
+    if not live:
+        return NOT_BASELINED
+    if not active:
+        return ON_TRACK
+    return WATCH if active <= proceed_approved else AT_RISK
+
+
 def checks_payload(data: HealthInput, result: HealthResult) -> list[dict]:
     """Argument of fn_sync_financial_alerts."""
     return [

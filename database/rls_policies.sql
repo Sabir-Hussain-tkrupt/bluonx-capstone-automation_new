@@ -914,6 +914,21 @@ END $$;
 
 
 -- ============================================================================
+-- OWNER DASHBOARD RLS (v4.10 — migration 20261207_financial_phase9_owner_dashboard)
+-- ============================================================================
+-- Executives, finance and admins read the health snapshots; the backend writes them.
+ALTER TABLE public.project_health_snapshots ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.project_health_snapshots FROM anon;
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.project_health_snapshots FROM authenticated;
+GRANT SELECT ON TABLE public.project_health_snapshots TO authenticated;
+GRANT ALL ON TABLE public.project_health_snapshots TO service_role;
+DROP POLICY IF EXISTS project_health_snapshots_select_owner ON public.project_health_snapshots;
+CREATE POLICY project_health_snapshots_select_owner
+  ON public.project_health_snapshots FOR SELECT TO authenticated
+  USING ((SELECT private.has_any_role(ARRAY['executive', 'finance'])));
+
+
+-- ============================================================================
 -- STEP 6: VERIFICATION QUERY
 -- ============================================================================
 -- Run this after applying the migration to confirm RLS is enabled on

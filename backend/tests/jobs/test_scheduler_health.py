@@ -26,6 +26,7 @@ EXPECTED_JOB_IDS = {
     "financial_health_sweep",
     "finance_daily_summary",
     "long_tail_reminders",
+    "owner_weekly_summary",
     "scheduler_self_check",
 }
 

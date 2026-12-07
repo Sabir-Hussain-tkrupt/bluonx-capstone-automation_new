@@ -79,7 +79,8 @@ def safe_recalculate(db: Client, project_id: Any) -> None:
 # ── 8.6 Roll-ups ────────────────────────────────────────────────────────────
 
 
-def _entries(db: Client, *, project_id: str | None, start: date | None, end: date | None) -> list[dict]:
+def _entries(db: Client, *, project_id: str | None, start: date | None, end: date | None,
+             entity: str | None = None) -> list[dict]:
     rows: list[dict] = []
     while True:
         q = db.table("v_cash_flow").select("*")
@@ -89,6 +90,8 @@ def _entries(db: Client, *, project_id: str | None, start: date | None, end: dat
             q = q.gte("period_month", start.isoformat())
         if end:
             q = q.lte("period_month", end.isoformat())
+        if entity:
+            q = q.eq("entity", entity)
         batch = (q.order("period_month").order("id").range(len(rows), len(rows) + _PAGE - 1).execute()).data or []
         rows.extend(batch)
         if len(batch) < _PAGE:
@@ -170,8 +173,8 @@ def project_view(db: Client, project_id: str, group: str, user: dict) -> dict:
     }
 
 
-def portfolio_view(db: Client, group: str, start: date | None, end: date | None) -> dict:
-    rows = _entries(db, project_id=None, start=start, end=end)
+def portfolio_view(db: Client, group: str, start: date | None, end: date | None, entity: str | None = None) -> dict:
+    rows = _entries(db, project_id=None, start=start, end=end, entity=entity)
     projects: dict[str, dict] = {}
     for r in rows:
         key = str(r.get("project_id") or "company")

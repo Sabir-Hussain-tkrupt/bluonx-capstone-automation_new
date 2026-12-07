@@ -239,6 +239,12 @@ export const queryKeys = {
     health: (projectId: string) => [...queryKeys.budgets.project(projectId), 'health'] as const,
   },
 
+  owner: {
+    all: ['owner'] as const,
+    portfolio: () => [...queryKeys.owner.all, 'portfolio'] as const,
+    project: (projectId: string) => [...queryKeys.owner.all, 'project', projectId] as const,
+  },
+
   cashFlow: {
     all: ['cash_flow'] as const,
     project: (projectId: string, group: string) => [...queryKeys.cashFlow.all, 'project', projectId, group] as const,

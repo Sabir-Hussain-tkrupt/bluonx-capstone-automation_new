@@ -69,6 +69,7 @@ export interface FinancialHealth {
   near_zero_percent: string;
   manager_id: string | null;
   field_manager_id: string | null;
+  business_entity: 'bluonx' | 'capstone' | null;
   team: TeamMember[];
   alerts: FinancialAlert[];
   financial_hold: boolean;
@@ -85,6 +86,7 @@ export interface HealthSetupInput {
   manager_id?: string | null;
   field_manager_id?: string | null;
   reserve?: string | null;
+  business_entity?: 'bluonx' | 'capstone' | null;
 }
 
 export interface DecisionInput {

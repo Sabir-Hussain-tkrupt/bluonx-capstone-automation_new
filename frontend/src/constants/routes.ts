@@ -29,6 +29,8 @@ export const ROUTES = {
   FINANCIAL_ALERTS: '/financial-alerts',
   PAYMENTS: '/payments',
   CASH_FLOW: '/cash-flow',
+  OWNER: '/owner',
+  OWNER_PROJECT: '/owner/projects/:id',
   PAYMENT_DETAIL: '/payments/:id',
   FINANCIAL_ALERT_DETAIL: '/financial-alerts/:id',
   BID_TEMPLATE_NEW: '/bid-templates/new',
