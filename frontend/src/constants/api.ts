@@ -87,6 +87,19 @@ export const API_ENDPOINTS = {
   PROJECT_BIDDING_REOPEN: (projectId: string) => `/projects/${projectId}/bidding/reopen`,
   CONTINGENCY_SETTINGS: '/financial-settings/contingency',
 
+  // Financial module — cash flow (Phase 8)
+  PROJECT_CASH_FLOW: (projectId: string) => `/projects/${projectId}/cash-flow`,
+  CASH_FLOW: '/cash-flow',
+  CASH_FLOW_PERIOD: '/cash-flow/period',
+  CASH_FLOW_EXPORT: '/cash-flow/export',
+  ACCOUNTING_PERIODS: '/accounting-periods',
+  ACCOUNTING_PERIODS_CLOSE: '/accounting-periods/close',
+  COMPANY_CASH_ITEMS: '/company-cash-items',
+  COMPANY_CASH_ITEM: (id: string) => `/company-cash-items/${id}`,
+  COMPANY_CASH_ITEMS_IMPORT: '/company-cash-items/import',
+  LINE_DATE_PROPOSAL_DECISION: (id: string) => `/line-date-proposals/${id}/decision`,
+  CONTRACT_TERMS: (id: string) => `/contracts/${id}/terms`,
+
   // Financial module — long-tail items (Phase 7)
   PROJECT_LONG_TAIL: (projectId: string) => `/projects/${projectId}/long-tail`,
   PROJECT_ESCROWS: (projectId: string) => `/projects/${projectId}/escrows`,

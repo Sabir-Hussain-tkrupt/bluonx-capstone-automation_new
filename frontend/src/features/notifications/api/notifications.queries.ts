@@ -31,7 +31,8 @@ export interface Notification {
     | 'payment_approved'
     | 'payment_rejected'
     | 'property_tax_due'
-    | 'bond_renewal_due';
+    | 'bond_renewal_due'
+    | 'line_date_proposed';
   reference_type: string | null;
   reference_id: string | null;
   is_read: boolean;

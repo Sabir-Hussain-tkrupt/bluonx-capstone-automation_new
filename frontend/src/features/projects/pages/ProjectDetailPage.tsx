@@ -19,6 +19,7 @@ import { TaskList } from '@/features/tasks/components/TaskList';
 import { BudgetTab } from '@/features/budgets/components/BudgetTab';
 import { InvoicesTab } from '@/features/invoices/components/InvoicesTab';
 import { LongTailTab } from '@/features/long-tail/components/LongTailTab';
+import { ProjectCashFlowTab } from '@/features/cash-flow/components/ProjectCashFlowTab';
 import { NotesTab } from '@/features/notes/components/NotesTab';
 import { useHasRole } from '@/lib/roles';
 import { useProject } from '@/features/projects/hooks/useProject';
@@ -45,6 +46,7 @@ const TABS = [
   { id: 'tasks', label: 'Tasks' },
   { id: 'budget', label: 'Budget' },
   { id: 'long-tail', label: 'Long-tail' },
+  { id: 'cash-flow', label: 'Cash flow' },
   { id: 'invoices', label: 'Invoices' },
   { id: 'notes', label: 'Notes' },
   { id: 'documents', label: 'Documents' },
@@ -361,6 +363,8 @@ export function ProjectDetailPage() {
         {activeTab === 'budget' && <BudgetTab projectId={id!} readOnly={isArchived} />}
 
         {activeTab === 'long-tail' && <LongTailTab projectId={id!} readOnly={isArchived} />}
+
+        {activeTab === 'cash-flow' && <ProjectCashFlowTab projectId={id!} readOnly={isArchived} />}
 
         {activeTab === 'invoices' && canSeeInvoices && <InvoicesTab projectId={id!} readOnly={isArchived} />}
 

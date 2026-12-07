@@ -21,6 +21,7 @@ vi.mock('@/features/contingency/components/ContingencyPanel', () => ({ Contingen
 vi.mock('@/features/contingency/components/ContingencyLedger', () => ({ ContingencyLedger: () => null }));
 vi.mock('@/features/financial-health/components/HealthPanel', () => ({ HealthPanel: () => null }));
 vi.mock('@/features/financial-health/hooks/useFinancialHealth', () => ({ useFinancialHealth: () => ({ data: undefined }) }));
+vi.mock('@/features/cash-flow/components/ContractTermsModal', () => ({ ContractTermsModal: () => null }));
 vi.mock('@/features/payments/components/PaymentRequestModal', () => ({ PaymentRequestModal: () => null }));
 vi.mock('@/features/variances/components/VarianceList', () => ({ VarianceList: () => null }));
 vi.mock('@/features/variances/components/VarianceFormModal', () => ({ VarianceFormModal: () => null }));
