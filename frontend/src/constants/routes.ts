@@ -65,6 +65,8 @@ export const ROUTES = {
 
   // ─── Milestone check-in (Phase 10.2, own /milestone/* subtree) ───
   PORTAL_MILESTONE_LANDING: '/milestone/:token',
+  PORTAL_PROGRESS: '/progress/:token',
+  PORTAL_PROGRESS_REQUEST: '/progress',
   PORTAL_MILESTONE: '/milestone/respond',
   PORTAL_MILESTONE_RECORDED: '/milestone/recorded',
   PORTAL_MILESTONE_INACTIVE: '/milestone/unavailable',

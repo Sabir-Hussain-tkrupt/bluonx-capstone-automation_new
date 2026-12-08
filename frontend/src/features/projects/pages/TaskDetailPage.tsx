@@ -22,6 +22,7 @@ import { useBidPackagesForTask } from '@/features/bids/hooks/useBidPackagesForTa
 import { BidPackagesTable } from '@/features/bids/components/BidPackagesTable';
 import { useTaskContractState } from '@/features/milestones/hooks/useTaskContractState';
 import { MilestonesCard } from '@/features/milestones/components/MilestonesCard';
+import { ContractProgressCard } from '@/features/vendor-progress/components/ContractProgressCard';
 import { ContractPanel } from '@/features/contracts/components/ContractPanel';
 import { ContractNotSentAlert } from '@/features/contracts/components/ContractNotSentAlert';
 
@@ -263,6 +264,9 @@ export function TaskDetailPage() {
           contractStatus={activeContract.status}
         />
       )}
+
+      {/* Vendor progress % and billing (Phase B) */}
+      {activeContract && <ContractProgressCard taskId={taskId!} />}
 
       {/* Edit Task Modal */}
       <TaskForm

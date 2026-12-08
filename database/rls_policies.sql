@@ -929,6 +929,46 @@ CREATE POLICY project_health_snapshots_select_owner
 
 
 -- ============================================================================
+-- VENDOR PROGRESS RLS (v4.11 — migration 20261208_financial_phaseB_vendor_progress)
+-- ============================================================================
+-- Staff read reports, photos and invoices; links (token hashes) are backend only;
+-- every write goes through the backend procedures.
+-- ============================================================================
+DO $$
+DECLARE
+  t TEXT;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['vendor_progress_links', 'vendor_progress_reports', 'vendor_progress_photos', 'vendor_invoices'] LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM anon', t);
+    EXECUTE format('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.%I FROM authenticated', t);
+    EXECUTE format('GRANT ALL ON TABLE public.%I TO service_role', t);
+  END LOOP;
+  -- Links hold token hashes: backend only (no authenticated read at all).
+  REVOKE ALL ON TABLE public.vendor_progress_links FROM authenticated;
+  FOREACH t IN ARRAY ARRAY['vendor_progress_reports', 'vendor_progress_photos', 'vendor_invoices'] LOOP
+    EXECUTE format('GRANT SELECT ON TABLE public.%I TO authenticated', t);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', t || '_select_authenticated', t);
+    EXECUTE format(
+      'CREATE POLICY %I ON public.%I FOR SELECT TO authenticated USING ((SELECT private.is_active_user()))',
+      t || '_select_authenticated', t);
+  END LOOP;
+END $$;
+
+GRANT SELECT ON public.v_contract_progress, public.v_vendor_progress TO authenticated, service_role;
+
+REVOKE ALL ON FUNCTION private.vp_billing(UUID) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION private.vp_billing(UUID) TO authenticated, service_role;
+REVOKE ALL ON FUNCTION private.fn_contract_terms_from_award() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.fn_record_progress_report(UUID, NUMERIC, TEXT, UUID, UUID, UUID, UUID, JSONB, DATE, JSONB) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.fn_submit_vendor_invoice(UUID, TEXT, TEXT, DATE, TEXT, TEXT)                     FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.fn_review_progress_report(UUID, UUID, TEXT, NUMERIC, TEXT)                       FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_record_progress_report(UUID, NUMERIC, TEXT, UUID, UUID, UUID, UUID, JSONB, DATE, JSONB) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_submit_vendor_invoice(UUID, TEXT, TEXT, DATE, TEXT, TEXT)                     TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_review_progress_report(UUID, UUID, TEXT, NUMERIC, TEXT)                       TO service_role;
+
+
+-- ============================================================================
 -- STEP 6: VERIFICATION QUERY
 -- ============================================================================
 -- Run this after applying the migration to confirm RLS is enabled on

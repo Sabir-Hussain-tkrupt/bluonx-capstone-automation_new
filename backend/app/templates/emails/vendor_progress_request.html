@@ -1,0 +1,13 @@
+{% extends "_payment_notice.html" %}
+
+{% block extra %}
+{% if note %}
+<table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%">
+  <tr>
+    <td style="font-family:Arial, Helvetica, sans-serif; font-size:14px; color:#333333; line-height:1.6; padding:12px; background-color:#f5f7fa; border-left:3px solid #1a73e8; margin-bottom:20px;">{{ note }}</td>
+  </tr>
+</table>
+<br>
+{% endif %}
+<p style="font-family:Arial, Helvetica, sans-serif; font-size:13px; color:#666666;">This link is for your company only and works until {{ expires_at }}. It can be used for one submission.</p>
+{% endblock %}

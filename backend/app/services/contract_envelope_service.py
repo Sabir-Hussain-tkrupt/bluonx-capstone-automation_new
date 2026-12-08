@@ -460,6 +460,10 @@ async def send_contract_envelope(
         "project_name": project.get("name"),
         "task_name": task.get("name"),
         "payment_terms": contract.get("payment_terms"),
+        # Phase B billing terms (copied from the award when the contract was created).
+        "billing_method": contract.get("billing_method"),
+        "retainage_percent": contract.get("retainage_percent"),
+        "payment_terms_days": contract.get("payment_terms_days"),
         # Contract-term rendering. Validity is relative at send-time
         # (the concrete valid_until is unknown until signing); work duration drives
         # the schedule clause. sow_signed_date = awarded submission's attestation date.

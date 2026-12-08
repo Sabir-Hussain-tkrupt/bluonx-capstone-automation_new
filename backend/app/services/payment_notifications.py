@@ -220,6 +220,23 @@ def _ensure_document(db: Client, handoff: dict) -> tuple[str, bytes]:
     return path, pdf
 
 
+def _vendor_invoice(db: Client, payment_id: str) -> tuple[dict, Attachment] | None:
+    """Phase B: the vendor's own invoice PDF for this payment, if it came from a
+    vendor payment request. A missing file never blocks the hand-off."""
+    from app.services import vendor_progress_service as vp
+
+    inv = vp.invoice_for_payment(db, payment_id)
+    if not inv:
+        return None
+    try:
+        data = vp.download(db, inv["file_path"])
+    except Exception:  # noqa: BLE001
+        logger.exception("Vendor invoice file %s could not be read", inv.get("file_path"))
+        return None
+    name = inv.get("file_name") or "vendor-invoice.pdf"
+    return inv, Attachment(f"vendor-invoice-{inv['invoice_number']}-{name}"[:120], data, "application/pdf")
+
+
 async def deliver_handoff(db: Client, service: EmailService, *, handoff_id: str) -> bool:
     """PDF in the finance-documents bucket + the hand-off email. Never raises."""
     try:
@@ -230,6 +247,10 @@ async def deliver_handoff(db: Client, service: EmailService, *, handoff_id: str)
             return False
         path, pdf = await run_in_threadpool(_ensure_document, db, handoff)
         payload = handoff.get("payload") or {}
+        attachments = [Attachment(f"{handoff['po_number']}.pdf", pdf, "application/pdf")]
+        vendor_invoice = await run_in_threadpool(_vendor_invoice, db, str(handoff["payment_approval_id"]))
+        if vendor_invoice:
+            attachments.append(vendor_invoice[1])
         to = await run_in_threadpool(finance_recipients, db)
         log_id = None
         error = "No finance recipients: give someone the Finance role or add finance emails in the settings."
@@ -239,9 +260,10 @@ async def deliver_handoff(db: Client, service: EmailService, *, handoff_id: str)
                 subject=f"PO {handoff['po_number']} approved: {payload.get('vendor') or ''} {po_pdf.usd(handoff['amount'])}",
                 context={"payload": payload, "approvers": po_pdf.approvers_text(payload),
                          "kind": po_pdf.kind_label(payload), "usd": po_pdf.usd,
+                         "vendor_invoice": vendor_invoice[0] if vendor_invoice else None,
                          "link": _link("/payments?tab=finance")},
                 email_type="finance_handoff", reference=("finance_handoffs", handoff_id),
-                attachments=[Attachment(f"{handoff['po_number']}.pdf", pdf, "application/pdf")],
+                attachments=attachments,
             )
             error = None if log_id else "The finance email could not be sent."
         await run_in_threadpool(lambda: db.rpc("fn_mark_finance_handoff", {

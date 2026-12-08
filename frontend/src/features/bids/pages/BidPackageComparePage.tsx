@@ -91,6 +91,9 @@ export function BidPackageComparePage() {
     instructions?: string;
     contract_valid_days?: number;
     work_duration_days?: number;
+    billing_method?: 'progress' | 'on_completion';
+    retainage_percent?: number;
+    payment_terms_days?: number;
     signer_id: string;
   }) => {
     if (!awardTarget) return;

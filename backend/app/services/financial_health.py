@@ -54,6 +54,7 @@ class HealthInput:
     reserve: Decimal | None = None
     land_budget: Decimal = ZERO   # land lines: not work
     land_spent: Decimal = ZERO    # land closings already counted in spent
+    progress_done_pct: Decimal | None = None  # Phase B: agreed vendor progress (overrides milestones)
     live: bool = True  # baselined, and not completed / cancelled / archived
 
 
@@ -117,6 +118,7 @@ def from_row(row: dict) -> HealthInput:
         reserve=None if row.get("reserve") is None else dec(row["reserve"]),
         land_budget=dec(row.get("land_budget")),
         land_spent=dec(row.get("land_spent")),
+        progress_done_pct=None if row.get("progress_done_pct") is None else dec(row["progress_done_pct"]),
         live=(
             row.get("budget_status") == "baselined"
             and row.get("contingency") is not None
@@ -124,6 +126,12 @@ def from_row(row: dict) -> HealthInput:
             and not row.get("archived")
         ),
     )
+
+
+def _basis_label(data: HealthInput, basis: str | None) -> str:
+    if basis != "physical":
+        return "budget"
+    return "vendor progress" if data.progress_done_pct is not None else "milestones"
 
 
 def calculate(data: HealthInput) -> HealthResult:
@@ -143,7 +151,9 @@ def calculate(data: HealthInput) -> HealthResult:
     if work_budget > 0:
         dollars = max(work_budget - work_spent, ZERO) * HUNDRED / work_budget
     physical = None
-    if data.milestones_total > 0:
+    if data.progress_done_pct is not None:
+        physical = max(HUNDRED - data.progress_done_pct, ZERO)
+    elif data.milestones_total > 0:
         open_ = data.milestones_total - data.milestones_completed
         physical = Decimal(open_) * HUNDRED / Decimal(data.milestones_total)
 
@@ -157,7 +167,7 @@ def calculate(data: HealthInput) -> HealthResult:
         Check(
             HEALTH, data.live and left is not None and work is not None and left < work, "warning",
             f"Contingency left is {pct_out(left)}% but work left is {pct_out(work)}%"
-            f" ({'milestones' if basis == 'physical' else 'budget'}). {amount} contingency remains.",
+            f" ({_basis_label(data, basis)}). {amount} contingency remains.",
         ),
         Check(
             NEAR_ZERO,

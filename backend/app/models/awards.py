@@ -56,6 +56,13 @@ class AwardCreateRequest(BluOnXBase):
     # recipient plus the printed name on the contract PDF. Validated against the
     # live roster before the award is written.
     signer_id: UUID
+    # Phase B billing terms, copied to the contract (and written into its
+    # DocuSign terms): progress billing or one invoice on completion,
+    # retainage % and payment terms in days. Omitted = progress, no retainage,
+    # default terms.
+    billing_method: Literal["progress", "on_completion"] = "progress"
+    retainage_percent: Decimal | None = Field(default=None, ge=0, le=100)
+    payment_terms_days: int | None = Field(default=None, ge=0, le=365)
 
 
 class AwardUpdate(BluOnXBase):

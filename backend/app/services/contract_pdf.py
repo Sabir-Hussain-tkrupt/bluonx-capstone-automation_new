@@ -168,6 +168,33 @@ def build_schedule_sentence(
     )
 
 
+def billing_terms_text(context: dict) -> str:
+    """Phase B: the contract's billing terms, placed before the general payment terms."""
+    method = context.get("billing_method")
+    if not method:
+        return ""
+    retainage = context.get("retainage_percent")
+    days = context.get("payment_terms_days")
+    if method == "on_completion":
+        billing = ("Sub-Contractor shall submit one invoice when the Work is 100% complete, "
+                   "as agreed by Contractor's field manager.")
+    else:
+        billing = ("Sub-Contractor may invoice progress payments for the percentage of the Work complete, "
+                   "as reported through Contractor's progress page and agreed by Contractor's field manager. "
+                   "Each invoice bills the agreed percentage less what has already been billed, and total "
+                   "billing shall never exceed 100% of the contract amount.")
+    if retainage not in (None, "") and float(retainage) > 0:
+        billing += (f" Contractor shall withhold retainage of {float(retainage):g}% of each payment, released "
+                    "once the Work is complete and fully billed.")
+    else:
+        billing += " No retainage is withheld."
+    if days not in (None, ""):
+        billing += f" Contractor shall pay within {int(days)} days after Approval."
+    return ('<para leftIndent="36" firstLineIndent="-18"><u>Billing Terms for this Project Order.</u> '
+            f"{billing} Where these billing terms differ from the general terms below, these billing terms "
+            "govern.</para>\n\n")
+
+
 def render_terms_text(context: dict) -> str:
     """Render the swappable legal-terms body. Pure (no PDF) — easy to unit-test."""
     template = _terms_env.get_template(_TERMS_TEMPLATE)
@@ -186,7 +213,7 @@ def render_terms_text(context: dict) -> str:
         contract_valid_days=context.get("contract_valid_days") or 365,
         # Dormant seam — absent until the signed-SOW date task supplies it.
         sow_signed_date=context.get("sow_signed_date"),
-        payment_terms=context.get("payment_terms") or DEFAULT_PAYMENT_TERMS,
+        payment_terms=billing_terms_text(context) + (context.get("payment_terms") or DEFAULT_PAYMENT_TERMS),
     )
 
 

@@ -245,6 +245,14 @@ export const queryKeys = {
     project: (projectId: string) => [...queryKeys.owner.all, 'project', projectId] as const,
   },
 
+  vendorProgress: {
+    all: ['vendor_progress'] as const,
+    task: (taskId: string) => [...queryKeys.vendorProgress.all, 'task', taskId] as const,
+    project: (projectId: string) => [...queryKeys.vendorProgress.all, 'project', projectId] as const,
+    list: (status: string) => [...queryKeys.vendorProgress.all, 'list', status] as const,
+    report: (reportId: string) => [...queryKeys.vendorProgress.all, 'report', reportId] as const,
+  },
+
   cashFlow: {
     all: ['cash_flow'] as const,
     project: (projectId: string, group: string) => [...queryKeys.cashFlow.all, 'project', projectId, group] as const,

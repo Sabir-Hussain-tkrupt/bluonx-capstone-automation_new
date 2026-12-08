@@ -52,6 +52,15 @@ def inputs(db: Client, project_id: str) -> dict:
         .eq("status", "closed").execute()
     ).data or [] if land else []
     row["land_spent"] = str(sum((fh.dec(c["amount"]) for c in closed), fh.ZERO))
+    # Phase B: agreed vendor progress is the physical progress when there is any.
+    try:
+        from app.services.vendor_progress_service import physical_done_pct
+
+        done = physical_done_pct(db, str(project_id))
+        row["progress_done_pct"] = None if done is None else str(done)
+    except Exception:  # noqa: BLE001 - before the Phase B migration, or a read error
+        logger.warning("Vendor progress not read for project %s", project_id)
+        row["progress_done_pct"] = None
     return row
 
 

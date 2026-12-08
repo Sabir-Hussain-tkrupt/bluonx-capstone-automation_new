@@ -44,6 +44,8 @@ import { PaymentsPage } from '@/features/payments/pages/PaymentsPage';
 import { CashFlowPage } from '@/features/cash-flow/pages/CashFlowPage';
 import { OwnerDashboardPage } from '@/features/owner/pages/OwnerDashboardPage';
 import { OwnerProjectPage } from '@/features/owner/pages/OwnerProjectPage';
+import { VendorProgressPortalPage } from '@/features/vendor-progress/pages/VendorProgressPortalPage';
+import { VendorProgressLinkPage } from '@/features/vendor-progress/pages/VendorProgressLinkPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { UnauthorizedPage } from '@/pages/UnauthorizedPage';
 import { ComponentShowcasePage } from '@/pages/ComponentShowcasePage';
@@ -192,6 +194,8 @@ export function AppRoutes() {
       >
         <Route path={ROUTES.PORTAL_LANDING} element={<MagicLinkLandingPage />} />
         <Route path={ROUTES.PORTAL_MILESTONE_LANDING} element={<MilestoneLandingPage />} />
+        <Route path={ROUTES.PORTAL_PROGRESS} element={<VendorProgressPortalPage />} />
+        <Route path={ROUTES.PORTAL_PROGRESS_REQUEST} element={<VendorProgressLinkPage />} />
         <Route element={<VendorPortalGuard />}>
           <Route path={ROUTES.PORTAL_REVISION} element={<RevisionLandingPage />} />
           <Route path={ROUTES.PORTAL_FORM} element={<BidFormPage />} />
