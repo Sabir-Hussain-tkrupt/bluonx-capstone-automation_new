@@ -3,9 +3,9 @@
 
 *** APPROVED FOR PAYMENT: PO {{ payload.po_number }} ***
 
-The PO record is attached. No payment confirmation is needed back in the system.
+The PO record is attached{% if vendor_invoice %}, with the vendor's own invoice{% endif %}. No payment confirmation is needed back in the system.
 
-{% for label, value in [("Trade", payload.trade), ("Vendor", payload.vendor), ("Amount to pay", usd(payload.amount)), ("Work value", usd(payload.gross_amount)), ("Retainage held", usd(payload.retainage_amount)), ("Payment", kind), ("Project", payload.project), ("Line", payload.line), ("Approved on", payload.approved_on), ("Expected payment date", payload.expected_payment_date), ("Contract number", payload.contract_number), ("Invoice number", payload.invoice_number), ("Approvers", approvers)] %}
+{% for label, value in [("Trade", payload.trade), ("Vendor", payload.vendor), ("Amount to pay", usd(payload.amount)), ("Work value", usd(payload.gross_amount)), ("Retainage held", usd(payload.retainage_amount)), ("Payment", kind), ("Project", payload.project), ("Line", payload.line), ("Approved on", payload.approved_on), ("Expected payment date", payload.expected_payment_date), ("Contract number", payload.contract_number), ("Invoice number", payload.invoice_number), ("Vendor invoice", (vendor_invoice.invoice_number ~ " (attached)") if vendor_invoice else None), ("Vendor % complete", (vendor_invoice.agreed_percent ~ "%") if vendor_invoice and vendor_invoice.agreed_percent else None), ("Approvers", approvers)] %}
 {% if value %}
 {{ label }}: {{ value }}
 {% endif %}

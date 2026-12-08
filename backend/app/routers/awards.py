@@ -91,6 +91,9 @@ async def create_award(
             contract_valid_days=award.contract_valid_days,
             work_duration_days=award.work_duration_days,
             signer_id=award.signer_id,
+            billing_method=award.billing_method,
+            retainage_percent=award.retainage_percent,
+            payment_terms_days=award.payment_terms_days,
             awarded_by=user["user_id"],
             db=db,
         )

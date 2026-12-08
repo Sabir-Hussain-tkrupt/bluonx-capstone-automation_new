@@ -92,6 +92,7 @@ class ContingencySettingsUpdate(BluOnXBase):
     quickbooks_expense_account: str | None = Field(default=None, min_length=1, max_length=100)
     bond_renewal_reminder_days: int | None = Field(default=None, ge=1, le=365)
     default_payment_terms_days: int | None = Field(default=None, ge=0, le=365)
+    owner_summary_emails: list[str] | None = None
     finance_emails: list[str] | None = None
     sales_emails: list[str] | None = None
 
@@ -109,7 +110,7 @@ class ContingencySettingsUpdate(BluOnXBase):
             raise ValueError("The PO format needs a {SEQ} or {SEQ:n} counter")
         return v
 
-    @field_validator("finance_emails", "sales_emails", "land_team_emails")
+    @field_validator("finance_emails", "sales_emails", "land_team_emails", "owner_summary_emails")
     @classmethod
     def _emails(cls, v: list[str] | None) -> list[str] | None:
         return None if v is None else _clean_emails(v)

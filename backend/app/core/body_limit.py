@@ -54,6 +54,9 @@ _UPLOAD_LIMITS: tuple[tuple[str, re.Pattern[str], int], ...] = (
     ),
     # Internal invoices: 25 MB files (finance-documents in BUCKET_CONFIGS).
     ("POST", re.compile(rf"^{_V1}/projects/[^/]+/invoices/?$"), 25 * _MB + _MULTIPART_OVERHEAD),
+    # Vendor progress (Phase B): photos + invoice PDF, 25 MB each, 60 MB a request.
+    ("POST", re.compile(rf"^{_V1}/vendor-progress-portal/[^/]+/?$"), 60 * _MB),
+    ("POST", re.compile(rf"^{_V1}/contracts/[^/]+/progress/?$"), 60 * _MB),
     # Budget import: 2 MB files (MAX_IMPORT_BYTES) plus the multipart envelope.
     (
         "POST",

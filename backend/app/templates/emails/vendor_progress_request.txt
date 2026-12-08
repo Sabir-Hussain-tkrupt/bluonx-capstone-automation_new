@@ -1,0 +1,8 @@
+{% extends "_payment_notice.txt" %}
+{% block extra %}
+{% if note %}
+Message: {{ note }}
+{% endif %}
+
+This link is for your company only and works until {{ expires_at }}. It can be used for one submission.
+{% endblock %}

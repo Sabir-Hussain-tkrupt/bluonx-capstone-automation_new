@@ -457,6 +457,9 @@ export interface CreateAwardPayload {
   instructions?: string;
   /** Contract term length in days (Task 9.8). Appears in the signed contract; defaults to 365 (1-year). */
   contract_valid_days?: number;
+  billing_method?: 'progress' | 'on_completion';
+  retainage_percent?: number;
+  payment_terms_days?: number;
   /** Duration of the awarded work in days (Task 9.8). Optional; realized as the contract end date. */
   work_duration_days?: number;
   /** The chosen BluOnX contract signer. Required — becomes the DocuSign

@@ -26,6 +26,9 @@ export interface AwardDialogProps {
     instructions?: string;
     contract_valid_days?: number;
     work_duration_days?: number;
+    billing_method?: 'progress' | 'on_completion';
+    retainage_percent?: number;
+    payment_terms_days?: number;
     signer_id: string;
   }) => void;
   isSubmitting: boolean;
@@ -59,6 +62,10 @@ export function AwardDialog({
   // is optional. Kept as strings so the fields can be cleared/edited freely.
   const [contractValidDays, setContractValidDays] = useState('365');
   const [workDurationDays, setWorkDurationDays] = useState('');
+  // Billing terms (Phase B): how the vendor is paid, retainage held, days to pay.
+  const [billingMethod, setBillingMethod] = useState<'progress' | 'on_completion'>('progress');
+  const [retainagePercent, setRetainagePercent] = useState('10');
+  const [paymentTermsDays, setPaymentTermsDays] = useState('30');
   // Which BluOnX signer countersigns. Required; the server re-validates that the
   // chosen id is still an active roster entry.
   const [signerId, setSignerId] = useState('');
@@ -79,7 +86,12 @@ export function AwardDialog({
   const contractValidDaysValid = isValidDays(contractValidDays);
   const workDurationValid =
     workDurationDays.trim() === '' || isValidDays(workDurationDays);
-  const termsInvalid = !contractValidDaysValid || !workDurationValid;
+  const retainageValid =
+    /^\d+(\.\d{1,2})?$/.test(retainagePercent.trim()) && Number(retainagePercent) <= 100;
+  const paymentTermsValid =
+    /^\d+$/.test(paymentTermsDays.trim()) && Number(paymentTermsDays) <= 365;
+  const termsInvalid =
+    !contractValidDaysValid || !workDurationValid || !retainageValid || !paymentTermsValid;
 
   const confirmDisabled =
     isLoading ||
@@ -102,6 +114,9 @@ export function AwardDialog({
       work_duration_days: workDurationDays.trim()
         ? Number(workDurationDays)
         : undefined,
+      billing_method: billingMethod,
+      retainage_percent: Number(retainagePercent),
+      payment_terms_days: Number(paymentTermsDays),
       signer_id: signerId,
     });
   };
@@ -306,6 +321,51 @@ export function AwardDialog({
                       Estimated time the work takes. Sets the scheduled work
                       completion date (start + duration). Leave blank if unknown.
                     </p>
+                  </FormField>
+                  <FormField label="Billing" htmlFor="award-billing-method">
+                    <Select
+                      id="award-billing-method"
+                      value={billingMethod}
+                      onChange={(e) => setBillingMethod(e.target.value as 'progress' | 'on_completion')}
+                      options={[
+                        { value: 'progress', label: 'Progress billing (by % complete)' },
+                        { value: 'on_completion', label: 'Paid on completion' },
+                      ]}
+                    />
+                    <p className="text-xs text-secondary-500">
+                      Progress billing lets the vendor invoice as the work is agreed done.
+                    </p>
+                  </FormField>
+                  <FormField
+                    label="Retainage (%)"
+                    htmlFor="award-retainage"
+                    error={!retainageValid ? 'Enter a % from 0 to 100.' : undefined}
+                  >
+                    <TextInput
+                      id="award-retainage"
+                      inputMode="decimal"
+                      value={retainagePercent}
+                      onChange={(e) => setRetainagePercent(e.target.value)}
+                      error={!retainageValid}
+                    />
+                    <p className="text-xs text-secondary-500">
+                      Held back from each payment and released when the work is done.
+                    </p>
+                  </FormField>
+                  <FormField
+                    label="Payment terms (days)"
+                    htmlFor="award-payment-terms"
+                    error={!paymentTermsValid ? 'Enter a whole number from 0 to 365.' : undefined}
+                  >
+                    <TextInput
+                      id="award-payment-terms"
+                      type="number"
+                      min="0"
+                      max={365}
+                      value={paymentTermsDays}
+                      onChange={(e) => setPaymentTermsDays(e.target.value)}
+                      error={!paymentTermsValid}
+                    />
                   </FormField>
                 </div>
               </div>

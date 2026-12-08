@@ -4,6 +4,7 @@ import {
   CircleAlert,
   BadgeDollarSign,
   ChartColumnBig,
+  Gauge,
   Diff,
   FileText,
   Flag,
@@ -16,6 +17,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { hasAnyRole } from '@/lib/roles';
 import { ROUTES } from '@/constants/routes';
 import { Sidebar } from '@/components/ui/Sidebar';
 import { TopHeader } from '@/components/ui/TopHeader';
@@ -76,6 +78,15 @@ export function DashboardLayout() {
             href: ROUTES.DASHBOARD,
             icon: <LayoutDashboard className="h-5 w-5" aria-hidden="true" />,
           },
+          // Owner dashboard (Phase 9): executives, finance and admins.
+          ...(hasAnyRole(profile, 'executive', 'finance')
+            ? [{
+                id: 'owner',
+                label: 'Owner Dashboard',
+                href: ROUTES.OWNER,
+                icon: <Gauge className="h-5 w-5" aria-hidden="true" />,
+              }]
+            : []),
         ],
       },
       {
@@ -171,7 +182,7 @@ export function DashboardLayout() {
     }
 
     return sections;
-  }, [profile?.role, pausedCount]);
+  }, [profile, pausedCount]);
 
   // Derive display values from auth profile
   const userName = profile?.full_name || 'User';
@@ -179,7 +190,7 @@ export function DashboardLayout() {
   const userRole = profile?.role === 'admin' ? 'Admin' : 'Project Manager';
 
   return (
-    <div className="flex h-screen overflow-hidden">
+    <div className="flex h-screen overflow-hidden print:block print:h-auto print:overflow-visible">
       {/* Mobile sidebar overlay */}
       {mobileMenuOpen && (
         <div
@@ -192,7 +203,7 @@ export function DashboardLayout() {
       {/* Sidebar — hidden on mobile, visible on lg+ */}
       <div
         className={`
-          fixed inset-y-0 left-0 z-50 lg:static lg:z-auto
+          fixed inset-y-0 left-0 z-50 lg:static lg:z-auto print:hidden
           ${mobileMenuOpen ? 'block' : 'hidden lg:block'}
         `}
       >
@@ -225,15 +236,17 @@ export function DashboardLayout() {
       </div>
 
       {/* Main content area */}
-      <main className="flex flex-1 flex-col overflow-hidden bg-secondary-100">
+      <main className="flex flex-1 flex-col overflow-hidden bg-secondary-100 print:overflow-visible print:bg-white">
+        <div className="contents print:hidden">
         <TopHeader
           onMenuToggle={() => setMobileMenuOpen((o) => !o)}
           breadcrumbs={<Breadcrumbs items={breadcrumbItems} />}
           notificationBell={<NotificationBell />}
         />
+        </div>
 
         {/* Page content rendered by child routes — the app's only scroll region */}
-        <div ref={mainScrollRef} className="flex-1 overflow-y-auto p-6">
+        <div ref={mainScrollRef} className="flex-1 overflow-y-auto p-6 print:overflow-visible print:p-0">
           <Outlet />
         </div>
       </main>

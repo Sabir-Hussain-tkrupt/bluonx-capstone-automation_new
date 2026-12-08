@@ -24,6 +24,7 @@ class HealthSetupUpdate(BluOnXBase):
     manager_id: UUID | None = None
     field_manager_id: UUID | None = None
     reserve: Decimal | None = Field(default=None, ge=0, max_digits=15, decimal_places=2)
+    business_entity: Literal["bluonx", "capstone"] | None = None
 
 
 class AlertDecision(BluOnXBase):

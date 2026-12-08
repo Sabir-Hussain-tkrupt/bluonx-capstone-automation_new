@@ -129,6 +129,9 @@ async def create_award(
     signer_id: UUID,
     awarded_by: str,
     db: Client,
+    billing_method: str = "progress",
+    retainage_percent: Decimal | None = None,
+    payment_terms_days: int | None = None,
 ) -> dict:
     """Validate-gate and write the award for `bid_submission_id`. Returns the
     inserted award row. Raises AwardError on any precondition / gate failure."""
@@ -236,6 +239,19 @@ async def create_award(
     award = (data[0] if isinstance(data, list) else data) or None
     if not award:
         raise AwardError(500, "Award creation failed.")
+
+    # 4a) Phase B billing terms. Written before the contract row exists (envelope
+    #     send below), which copies them from the award.
+    terms = {
+        "billing_method": billing_method or "progress",
+        "retainage_percent": None if retainage_percent is None else str(retainage_percent),
+        "payment_terms_days": payment_terms_days,
+    }
+    try:
+        await run_in_threadpool(lambda: db.table("awards").update(terms).eq("id", award["id"]).execute())
+        award.update(terms)
+    except Exception:  # noqa: BLE001 - before the Phase B migration; terms stay default
+        logger.warning("Billing terms not saved on award %s", award.get("id"))
 
     # 4b) Post-commit, best-effort: carry the award into the project budget
     #     (line = award amount, difference into / out of contingency). Never

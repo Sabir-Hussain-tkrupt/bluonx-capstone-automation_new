@@ -118,6 +118,8 @@ export const CRUMB_CONFIG: Record<string, CrumbConfig> = {
   [ROUTES.FINANCIAL_ALERTS]: { parent: ROUTES.DASHBOARD, label: 'Financial Alerts' },
   [ROUTES.PAYMENTS]: { parent: ROUTES.DASHBOARD, label: 'Payments' },
   [ROUTES.CASH_FLOW]: { parent: ROUTES.DASHBOARD, label: 'Cash Flow' },
+  [ROUTES.OWNER]: { parent: ROUTES.DASHBOARD, label: 'Owner Dashboard' },
+  [ROUTES.OWNER_PROJECT]: { parent: ROUTES.OWNER, label: 'Project' },
   [ROUTES.PAYMENT_DETAIL]: { parent: ROUTES.PAYMENTS, label: 'Approval' },
   [ROUTES.FINANCIAL_ALERT_DETAIL]: { parent: ROUTES.FINANCIAL_ALERTS, label: 'Alert' },
   [ROUTES.BID_TEMPLATE_NEW]: { parent: ROUTES.BID_TEMPLATES, label: 'New Template' },

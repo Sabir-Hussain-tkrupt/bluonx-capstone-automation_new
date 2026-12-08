@@ -53,6 +53,7 @@ EXPECTED_INTERVALS: dict[str, timedelta] = {
     "financial_health_sweep": timedelta(days=1),
     "finance_daily_summary": timedelta(days=1),
     "long_tail_reminders": timedelta(days=1),
+    "owner_weekly_summary": timedelta(days=7),
 }
 GRACE_WINDOW = timedelta(hours=2)
 

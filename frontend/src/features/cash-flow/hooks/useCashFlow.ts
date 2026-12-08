@@ -21,8 +21,8 @@ export function useProjectCashFlow(projectId: string, group: Group) {
   });
 }
 
-export function usePortfolioCashFlow(group: Group, start?: string, end?: string) {
-  const params = { group, ...(start ? { start } : {}), ...(end ? { end } : {}) };
+export function usePortfolioCashFlow(group: Group, start?: string, end?: string, entity?: string) {
+  const params = { group, ...(start ? { start } : {}), ...(end ? { end } : {}), ...(entity ? { entity } : {}) };
   return useQuery({
     queryKey: queryKeys.cashFlow.portfolio(params),
     queryFn: async () => (await api.get<PortfolioCashFlow>(API_ENDPOINTS.CASH_FLOW, { params })).data,

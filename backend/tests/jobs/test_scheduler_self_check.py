@@ -252,8 +252,9 @@ class TestRunDailySchedulerSelfCheck:
     def test_cold_start_expired_grace_flags_never_run_jobs(self):
         now = datetime.now(timezone.utc)
         # Every evaluated job absent from _last_run, but the scheduler has been
-        # up for days, past the cold-start grace, so all of them are stale.
-        scheduler_module._started_at = now - timedelta(days=3)
+        # up past the cold-start grace of the slowest job (the weekly owner
+        # summary), so all of them are stale.
+        scheduler_module._started_at = now - timedelta(days=9)
 
         db = FakeDB(users=[_admin()])
         mock = MagicMock(return_value={"id": "n"})

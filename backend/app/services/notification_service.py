@@ -59,6 +59,9 @@ NOTIFICATION_TYPES: frozenset[str] = frozenset({
     "bond_renewal_due",
     # Financial Phase 8: cash flow
     "line_date_proposed",
+    # Financial Phase B: vendor progress and invoice requests
+    "vendor_progress_received",
+    "vendor_invoice_received",
 })
 
 
@@ -167,6 +170,20 @@ def build_notification_deep_link(notification: dict, db) -> str | None:
 
     if ref_type == "long_tail":
         return f"/projects/{ref_id}?tab=long-tail"
+
+    if ref_type == "vendor_progress_reports":
+        # Opens the task page with the review popup for this request.
+        try:
+            rows = (
+                db.table("v_vendor_progress").select("project_id, task_id")
+                .eq("id", str(ref_id)).limit(1).execute().data or []
+            )
+        except Exception:
+            logger.exception("Failed to resolve vendor progress deep link for %s", ref_id)
+            return None
+        if not rows or not rows[0].get("project_id") or not rows[0].get("task_id"):
+            return None
+        return f"/projects/{rows[0]['project_id']}/tasks/{rows[0]['task_id']}?report={ref_id}"
 
     if ref_type == "payment_approvals":
         return f"/payments/{ref_id}"

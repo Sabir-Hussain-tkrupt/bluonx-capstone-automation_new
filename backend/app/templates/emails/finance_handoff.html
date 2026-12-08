@@ -7,10 +7,10 @@
 {% block content %}
 <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%">
   <tr><td style="font-family:Arial, Helvetica, sans-serif; font-size:20px; color:#1a73e8; font-weight:bold; padding-bottom:16px;">Approved for payment: PO {{ payload.po_number }}</td></tr>
-  <tr><td style="font-family:Arial, Helvetica, sans-serif; font-size:16px; color:#333333; line-height:1.6; padding-bottom:20px;">The PO record is attached. No payment confirmation is needed back in the system.</td></tr>
+  <tr><td style="font-family:Arial, Helvetica, sans-serif; font-size:16px; color:#333333; line-height:1.6; padding-bottom:20px;">The PO record is attached{% if vendor_invoice %}, with the vendor's own invoice{% endif %}. No payment confirmation is needed back in the system.</td></tr>
 </table>
 <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="border:1px solid #e0e0e0; margin-bottom:24px;">
-  {% for label, value in [("Trade", payload.trade), ("Vendor", payload.vendor), ("Amount to pay", usd(payload.amount)), ("Work value", usd(payload.gross_amount)), ("Retainage held", usd(payload.retainage_amount)), ("Payment", kind), ("Project", payload.project), ("Line", payload.line), ("Approved on", payload.approved_on), ("Expected payment date", payload.expected_payment_date), ("Contract number", payload.contract_number), ("Invoice number", payload.invoice_number), ("Approvers", approvers)] %}
+  {% for label, value in [("Trade", payload.trade), ("Vendor", payload.vendor), ("Amount to pay", usd(payload.amount)), ("Work value", usd(payload.gross_amount)), ("Retainage held", usd(payload.retainage_amount)), ("Payment", kind), ("Project", payload.project), ("Line", payload.line), ("Approved on", payload.approved_on), ("Expected payment date", payload.expected_payment_date), ("Contract number", payload.contract_number), ("Invoice number", payload.invoice_number), ("Vendor invoice", (vendor_invoice.invoice_number ~ " (attached)") if vendor_invoice else None), ("Vendor % complete", (vendor_invoice.agreed_percent ~ "%") if vendor_invoice and vendor_invoice.agreed_percent else None), ("Approvers", approvers)] %}
   {% if value %}
   <tr>
     <td style="font-family:Arial, Helvetica, sans-serif; font-size:14px; color:#666666; padding:10px 12px; border-bottom:1px solid #e0e0e0;">{{ label }}</td>

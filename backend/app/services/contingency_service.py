@@ -58,6 +58,7 @@ SETTING_DEFAULTS: dict[str, Any] = {
     "quickbooks_expense_account": "Job Expenses",
     "bond_renewal_reminder_days": 60,
     "default_payment_terms_days": 30,
+    "owner_summary_emails": [],
     "finance_emails": [],
     "sales_emails": [],
 }

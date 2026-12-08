@@ -38,6 +38,12 @@ BUCKET_CONFIGS: dict[str, dict] = {
     },
     # Financial module: invoices, escrow / bond documents, PO records. Private,
     # no client storage policies — reachable only via FastAPI + signed URLs.
+    # Phase B: vendor progress photos and vendor invoice PDFs. Private, no client
+    # storage policies — reachable only via FastAPI + signed URLs.
+    "vendor-progress": {
+        "max_size_bytes": 25 * 1024 * 1024,  # 25 MB
+        "allowed_extensions": {".pdf", ".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif"},
+    },
     "finance-documents": {
         "max_size_bytes": 25 * 1024 * 1024,  # 25 MB
         "allowed_extensions": {

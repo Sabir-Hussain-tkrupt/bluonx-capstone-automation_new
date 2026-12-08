@@ -384,4 +384,6 @@ def test_controlled_vocabulary_matches_spec():
         "property_tax_due",
         "bond_renewal_due",
         "line_date_proposed",
+        "vendor_progress_received",
+        "vendor_invoice_received",
     })

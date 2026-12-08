@@ -41,6 +41,7 @@ function ContingencySettingsForm({ initial }: { initial: ContingencySettings }) 
     poc: initial.po_number_format_contract ?? '{CONTRACT}-{SEQ:03}',
     qb: initial.quickbooks_expense_account ?? 'Job Expenses',
     terms: String(initial.default_payment_terms_days ?? 30),
+    owners: (initial.owner_summary_emails ?? []).join(', '),
     days: String(initial.alert_escalation_days ?? ''),
     warning: (initial.alert_recipients?.warning ?? []).join(', '),
     urgent: (initial.alert_recipients?.urgent ?? []).join(', '),
@@ -101,6 +102,7 @@ function ContingencySettingsForm({ initial }: { initial: ContingencySettings }) 
         po_number_format_contract: form.poc.trim(),
         quickbooks_expense_account: form.qb.trim(),
         default_payment_terms_days: terms,
+        owner_summary_emails: toList(form.owners),
         alert_recipients: { warning: toList(form.warning), urgent: toList(form.urgent), critical: toList(form.critical) },
         finance_emails: toList(form.finance),
         sales_emails: toList(form.sales),
@@ -207,6 +209,14 @@ function ContingencySettingsForm({ initial }: { initial: ContingencySettings }) 
         </FormField>
         <FormField label="QuickBooks expense account" htmlFor="cs-qb" hint="Used in the QuickBooks export.">
           <TextInput id="cs-qb" value={form.qb} onChange={set('qb')} />
+        </FormField>
+        <FormField
+          label="Weekly owner summary emails"
+          htmlFor="cs-owners"
+          hint="Get the owner summary every Monday, with PDF and Excel (e.g. Steve, Tom, Ashleigh and David)."
+          className="md:col-span-3"
+        >
+          <TextInput id="cs-owners" value={form.owners} onChange={set('owners')} />
         </FormField>
         <FormField
           label="Finance emails"

@@ -87,6 +87,19 @@ export const API_ENDPOINTS = {
   PROJECT_BIDDING_REOPEN: (projectId: string) => `/projects/${projectId}/bidding/reopen`,
   CONTINGENCY_SETTINGS: '/financial-settings/contingency',
 
+  // Financial module — owner dashboard (Phase 9)
+  OWNER_PROJECT: (projectId: string) => `/owner/projects/${projectId}`,
+  OWNER_SUMMARY: '/owner/summary',
+  TASK_CONTRACT_PROGRESS: (taskId: string) => `/tasks/${taskId}/contract-progress`,
+  PROJECT_CONTRACT_PROGRESS: (projectId: string) => `/projects/${projectId}/contract-progress`,
+  VENDOR_PROGRESS: '/vendor-progress',
+  VENDOR_PROGRESS_REPORT: (reportId: string) => `/vendor-progress/${reportId}`,
+  VENDOR_PROGRESS_REVIEW: (reportId: string) => `/vendor-progress/${reportId}/review`,
+  CONTRACT_PROGRESS_REQUEST: (contractId: string) => `/contracts/${contractId}/progress-requests`,
+  CONTRACT_PROGRESS_ENTRY: (contractId: string) => `/contracts/${contractId}/progress`,
+  OWNER_REFRESH: '/owner/refresh',
+  OWNER_SEND_SUMMARY: '/owner/weekly-summary/send',
+
   // Financial module — cash flow (Phase 8)
   PROJECT_CASH_FLOW: (projectId: string) => `/projects/${projectId}/cash-flow`,
   CASH_FLOW: '/cash-flow',

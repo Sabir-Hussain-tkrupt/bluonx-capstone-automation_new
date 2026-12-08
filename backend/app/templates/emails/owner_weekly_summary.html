@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+
+{% block title %}Owner summary {{ date }}{% endblock %}
+
+{% block preheader %}{{ at_risk | length }} project(s) at risk{% endblock %}
+
+{% block content %}
+<table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%">
+  <tr><td style="font-family:Arial, Helvetica, sans-serif; font-size:20px; color:#1a73e8; font-weight:bold; padding-bottom:12px;">Owner summary: {{ date }}</td></tr>
+  <tr><td style="font-family:Arial, Helvetica, sans-serif; font-size:15px; color:#333333; line-height:1.6; padding-bottom:16px;">
+    {% if at_risk %}<strong style="color:#dc2626;">{{ at_risk | length }} project(s) at risk</strong>: using contingency faster than the work is done ({{ at_risk | map(attribute="name") | join(", ") }}).{% else %}No project is at risk.{% endif %}
+    The full summary is attached as PDF and Excel.
+  </td></tr>
+</table>
+{% for label, t, rows in groups %}
+<table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="border:1px solid #e0e0e0; margin-bottom:20px;">
+  <tr><td colspan="4" style="font-family:Arial, Helvetica, sans-serif; font-size:14px; font-weight:bold; background-color:#f8f9fa; padding:10px 12px;">
+    {{ label }}: {{ t.projects }} project(s) · budget {{ usd(t.total_budget) }} · spent {{ usd(t.spent) }} · contingency {{ usd(t.contingency_now) }} of {{ usd(t.contingency_start) }}
+  </td></tr>
+  {% for r in rows %}
+  <tr>
+    <td style="font-family:Arial, Helvetica, sans-serif; font-size:13px; padding:8px 12px; border-top:1px solid #e0e0e0;">{{ r.name }}</td>
+    <td style="font-family:Arial, Helvetica, sans-serif; font-size:13px; padding:8px 12px; border-top:1px solid #e0e0e0; font-weight:bold; color:{% if r.health_status == 'at_risk' %}#dc2626{% elif r.health_status == 'watch' %}#d97706{% elif r.health_status == 'on_track' %}#16a34a{% else %}#64748b{% endif %};">{{ labels[r.health_status] }}</td>
+    <td style="font-family:Arial, Helvetica, sans-serif; font-size:13px; padding:8px 12px; border-top:1px solid #e0e0e0;">{{ pct(r.complete_dollars_pct) }} spent</td>
+    <td style="font-family:Arial, Helvetica, sans-serif; font-size:13px; padding:8px 12px; border-top:1px solid #e0e0e0;">{{ pct(r.contingency_left_pct) }} contingency left</td>
+  </tr>
+  {% endfor %}
+</table>
+{% endfor %}
+<a href="{{ link }}" style="font-family:Arial, Helvetica, sans-serif; font-size:14px; color:#1a73e8;">Open the owner dashboard</a>
+{% endblock %}
