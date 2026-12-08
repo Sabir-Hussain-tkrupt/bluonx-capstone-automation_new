@@ -239,7 +239,11 @@ def overview(db: Client, project_id: str, user: dict) -> dict:
     tax_open = sum((_d(t["amount_due"]) for t in open_taxes), Decimal("0"))
     horizon = (date.today() + timedelta(days=365)).isoformat()
     upcoming = [t for t in open_taxes if t.get("due_date") and str(t["due_date"]) <= horizon]
-    reserve = project.get("long_tail_reserve_amount")
+    # get_project() does not select the reserve, so read it here (set on Budget → Contingency health → Setup).
+    reserve_row = (
+        db.table("projects").select("long_tail_reserve_amount").eq("id", project_id).limit(1).execute()
+    ).data or []
+    reserve = reserve_row[0].get("long_tail_reserve_amount") if reserve_row else None
     reserve_d = _d(reserve) if reserve is not None else None
     return {
         "project_id": project_id,
