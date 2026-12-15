@@ -16,17 +16,19 @@ import type { Escrow } from '../types';
 interface Props {
   projectId: string;
   escrow?: Escrow;
+  /** A new escrow opened from the HOA section: owed to the HOA. */
+  hoa?: boolean;
   onClose: () => void;
 }
 
 /** Tasks 7.1 / 7.2 — set up an escrow; its two cost lines follow. */
-export function EscrowFormModal({ projectId, escrow, onClose }: Props) {
+export function EscrowFormModal({ projectId, escrow, hoa = false, onClose }: Props) {
   const { toast } = useToast();
   const save = useLongTailWrite();
   const { data: jurisdictions = [] } = useJurisdictions();
   const [f, setF] = useState({
     name: escrow?.name ?? '',
-    beneficiary: escrow?.beneficiary ?? 'city',
+    beneficiary: escrow?.beneficiary ?? (hoa ? 'hoa' : 'city'),
     areas: (escrow?.covered_areas ?? []).join(', '),
     form: escrow?.security_form ?? 'bond',
     holder_type: escrow?.holder_type ?? 'insurance_company',
@@ -45,6 +47,7 @@ export function EscrowFormModal({ projectId, escrow, onClose }: Props) {
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setF((s) => ({ ...s, [k]: e.target.value }));
 
+  const isHoa = f.beneficiary === 'hoa';
   const pct = jurisdictions.find((j) => j.id === f.jurisdiction)?.repair_estimate_percent;
   const secured = parseMoneyInput(f.secured);
   const suggested = secured && pct != null ? Math.round((toCents(secured) * Number(pct)) / 100) : null;
@@ -83,7 +86,7 @@ export function EscrowFormModal({ projectId, escrow, onClose }: Props) {
     <Modal
       isOpen
       onClose={() => !save.isPending && onClose()}
-      title={escrow ? 'Edit escrow' : 'New escrow'}
+      title={`${escrow ? 'Edit' : 'New'} ${isHoa ? 'HOA escrow' : 'escrow'}`}
       size="lg"
       footer={
         <>
@@ -94,14 +97,19 @@ export function EscrowFormModal({ projectId, escrow, onClose }: Props) {
     >
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <FormField label="Name" htmlFor="es-name" required error={error} className="md:col-span-2">
-          <TextInput id="es-name" value={f.name} onChange={set('name')} placeholder="e.g. Phase 1 roads" />
+          <TextInput id="es-name" value={f.name} onChange={set('name')} placeholder={isHoa ? 'e.g. Phase 1 landscaping' : 'e.g. Phase 1 roads'} />
         </FormField>
-        <FormField label="Owed to" htmlFor="es-ben">
-          <Select id="es-ben" value={f.beneficiary} onChange={set('beneficiary')}
-            options={[{ value: 'city', label: 'City' }, { value: 'county', label: 'County' }, { value: 'hoa', label: 'HOA' }, { value: 'other', label: 'Other' }]} />
-        </FormField>
-        <FormField label="Areas covered" htmlFor="es-areas" required hint="One or several, separated by commas.">
-          <TextInput id="es-areas" value={f.areas} onChange={set('areas')} placeholder="roads  /  landscaping, trails, benches" />
+        {!hoa && (
+          <FormField label="Owed to" htmlFor="es-ben" hint={escrow ? 'HOA escrows are listed in the HOA section.' : undefined}>
+            <Select id="es-ben" value={f.beneficiary} onChange={set('beneficiary')}
+              options={[
+                { value: 'city', label: 'City' }, { value: 'county', label: 'County' },
+                ...(escrow ? [{ value: 'hoa', label: 'HOA' }] : []), { value: 'other', label: 'Other' },
+              ]} />
+          </FormField>
+        )}
+        <FormField label="Areas covered" htmlFor="es-areas" required hint="One or several, separated by commas." className={hoa ? 'md:col-span-2' : undefined}>
+          <TextInput id="es-areas" value={f.areas} onChange={set('areas')} placeholder={isHoa ? 'landscaping, trails, common areas, benches' : 'roads'} />
         </FormField>
         <div className="md:col-span-2">
           <RadioGroup
@@ -148,9 +156,9 @@ export function EscrowFormModal({ projectId, escrow, onClose }: Props) {
           </>
         )}
         <FormField
-          label="Repairs to city standard ($)"
+          label={isHoa ? 'Repairs to HOA standard ($)' : 'Repairs to city standard ($)'}
           htmlFor="es-rep"
-          hint={suggested != null ? `Cost 2. Empty = ${pct}% of the works: ${formatCents(suggested)}.` : 'Cost 2. Internal estimate, e.g. cut out and re-pour a road section.'}
+          hint={suggested != null ? `Cost 2. Empty = ${pct}% of the works: ${formatCents(suggested)}.` : `Cost 2. Internal estimate, e.g. ${isHoa ? 'replant dead trees' : 'cut out and re-pour a road section'}.`}
         >
           <TextInput id="es-rep" inputMode="decimal" value={f.repair} onChange={set('repair')} />
         </FormField>

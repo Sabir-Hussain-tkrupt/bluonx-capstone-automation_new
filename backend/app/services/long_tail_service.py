@@ -92,11 +92,12 @@ def escrow_detail(db: Client, escrow_id: str, user: dict) -> dict:
     ids = list({str(x["actor_user_id"]) for x in events if x.get("actor_user_id")})
     users = db.table("users").select("id, full_name, email").in_("id", ids).execute().data or [] if ids else []
     names = {str(u["id"]): u.get("full_name") or u.get("email") for u in users}
+    labels = EVENT_LABELS if e.get("beneficiary") != "hoa" else {**EVENT_LABELS, "signed_off": "HOA sign-off"}
     return {
         **e,
         "next_steps": NEXT_STEP.get(e["status"], []),
         "defects": defects,
-        "history": [{**x, "label": EVENT_LABELS.get(x["event_type"], x["event_type"]),
+        "history": [{**x, "label": labels.get(x["event_type"], x["event_type"]),
                      "actor_name": names.get(str(x.get("actor_user_id")))} for x in events],
         "permissions": permissions(user),
     }

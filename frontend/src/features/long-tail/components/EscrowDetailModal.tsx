@@ -14,7 +14,7 @@ import { errorMessage } from '@/lib/api';
 import { formatDateOnly } from '@/lib/format';
 import { formatDateTime, textareaClass } from '@/features/contingency/components/shared';
 import { formatMoney, parseMoneyInput } from '@/features/budgets/utils/money';
-import { BENEFICIARY_LABELS, ESCROW_STATUS, FIELD_STEPS, STEP_LABEL } from '../constants';
+import { BENEFICIARY_LABELS, ESCROW_STATUS, FIELD_STEPS, escrowStatusLabel, stepLabel } from '../constants';
 import { openEscrowDocument, useEscrow, useLongTailWrite, useUploadEscrowDocument } from '../hooks/useLongTail';
 import type { EscrowDefect, EscrowDetail } from '../types';
 import { EscrowFormModal } from './EscrowFormModal';
@@ -46,6 +46,7 @@ function Body({ e, readOnly, onEdit }: { e: EscrowDetail; readOnly: boolean; onE
   const upload = useUploadEscrowDocument(e.id);
   const fileRef = useRef<HTMLInputElement>(null);
   const [panel, setPanel] = useState<Panel>(null);
+  const hoa = e.beneficiary === 'hoa';
   const can = e.permissions;
   const open = !['released', 'cancelled'].includes(e.status);
   const defectsEditable = ['inspection', 'corrections'].includes(e.status) && can.record_works && !readOnly;
@@ -56,13 +57,13 @@ function Body({ e, readOnly, onEdit }: { e: EscrowDetail; readOnly: boolean; onE
         toast({ variant: 'success', message });
         setPanel(null);
       },
-      onError: (err) => toast({ variant: 'danger', message: errorMessage(err, 'Could not save.') }),
+      onError: (err) => toast({ variant: 'danger', message: errorMessage(err, 'Could not save.').replace('the government', hoa ? 'the HOA' : 'the government') }),
     });
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <StatusBadge status={ESCROW_STATUS[e.status].label} variant={ESCROW_STATUS[e.status].variant} />
+        <StatusBadge status={escrowStatusLabel(e.status, e.beneficiary)} variant={ESCROW_STATUS[e.status].variant} />
         <StatusBadge status={e.security_form === 'bond' ? 'Bond' : 'Cash posted'} variant="neutral" />
         <span className="text-sm text-secondary-600">
           To the {BENEFICIARY_LABELS[e.beneficiary]} for {e.covered_areas.join(', ')}
@@ -78,7 +79,7 @@ function Body({ e, readOnly, onEdit }: { e: EscrowDetail; readOnly: boolean; onE
         <Item label="Repair estimate" value={`${formatMoney(e.repair_estimate)}${e.jurisdiction_name ? ` (${e.jurisdiction_name})` : ''}`} />
         <Item label="Posted" value={formatDateOnly(e.posted_date)} />
         <Item label="Inspection walk" value={formatDateOnly(e.inspection_date)} />
-        <Item label="Government sign-off" value={e.signoff_date ? `${formatDateOnly(e.signoff_date)} · ${e.signoff_by ?? ''}` : '—'} />
+        <Item label={hoa ? 'HOA sign-off' : 'Government sign-off'} value={e.signoff_date ? `${formatDateOnly(e.signoff_date)} · ${e.signoff_by ?? ''}` : '—'} />
         <Item label={e.released_date ? 'Released' : 'Expected release'} value={formatDateOnly(e.released_date ?? e.expected_release_date)} />
       </dl>
       {e.inspection_notes && <p className="text-sm text-secondary-700">Inspection: {e.inspection_notes}</p>}
@@ -90,7 +91,7 @@ function Body({ e, readOnly, onEdit }: { e: EscrowDetail; readOnly: boolean; onE
             .filter((s) => s !== 'corrections' || e.open_defects > 0)
             .map((s) => (
               <Button key={s} size="sm" variant={s === 'cancelled' ? 'outline' : 'primary'} onClick={() => setPanel({ kind: 'step', to: s })}>
-                {STEP_LABEL[s]}
+                {stepLabel(s, e.beneficiary)}
               </Button>
             ))}
           {open && can.manage_escrows && (
@@ -128,15 +129,15 @@ function Body({ e, readOnly, onEdit }: { e: EscrowDetail; readOnly: boolean; onE
       )}
 
       {panel?.kind === 'step' && (
-        <StepForm to={panel.to} busy={write.isPending} onCancel={() => setPanel(null)}
-          onSave={(body) => run('post', API_ENDPOINTS.ESCROW_TRANSITION(e.id), { to: panel.to, ...body }, `${STEP_LABEL[panel.to]}: saved.`)} />
+        <StepForm to={panel.to} beneficiary={e.beneficiary} busy={write.isPending} onCancel={() => setPanel(null)}
+          onSave={(body) => run('post', API_ENDPOINTS.ESCROW_TRANSITION(e.id), { to: panel.to, ...body }, `${stepLabel(panel.to, e.beneficiary)}: saved.`)} />
       )}
       {panel?.kind === 'renew' && (
         <RenewForm busy={write.isPending} onCancel={() => setPanel(null)}
           onSave={(body) => run('post', API_ENDPOINTS.ESCROW_RENEW(e.id), body, 'Renewal recorded; the premium line grew by the renewal premium.')} />
       )}
       {panel?.kind === 'defect' && (
-        <DefectForm defect={panel.defect} busy={write.isPending} onCancel={() => setPanel(null)}
+        <DefectForm defect={panel.defect} hoa={hoa} busy={write.isPending} onCancel={() => setPanel(null)}
           onSave={(body) =>
             run(panel.defect ? 'put' : 'post',
               panel.defect ? `${API_ENDPOINTS.ESCROW_DEFECTS(e.id)}/${panel.defect.id}` : API_ENDPOINTS.ESCROW_DEFECTS(e.id),
@@ -184,7 +185,7 @@ function Body({ e, readOnly, onEdit }: { e: EscrowDetail; readOnly: boolean; onE
   );
 }
 
-function StepForm({ to, busy, onSave, onCancel }: { to: string; busy: boolean; onSave: (b: object) => void; onCancel: () => void }) {
+function StepForm({ to, beneficiary, busy, onSave, onCancel }: { to: string; beneficiary: string; busy: boolean; onSave: (b: object) => void; onCancel: () => void }) {
   const [on, setOn] = useState(new Date().toISOString().slice(0, 10));
   const [note, setNote] = useState('');
   const [by, setBy] = useState('');
@@ -193,8 +194,8 @@ function StepForm({ to, busy, onSave, onCancel }: { to: string; busy: boolean; o
     <div className="space-y-3 rounded-lg border border-secondary-200 p-3">
       <FormField label="Date" htmlFor="st-date"><TextInput id="st-date" type="date" value={on} onChange={(ev) => setOn(ev.target.value)} /></FormField>
       {to === 'signed_off' && (
-        <FormField label="Signed off by (government)" htmlFor="st-by" required error={error}>
-          <TextInput id="st-by" value={by} onChange={(ev) => setBy(ev.target.value)} placeholder="Name and department" />
+        <FormField label={beneficiary === 'hoa' ? 'Signed off by (HOA)' : 'Signed off by (government)'} htmlFor="st-by" required error={error}>
+          <TextInput id="st-by" value={by} onChange={(ev) => setBy(ev.target.value)} placeholder={beneficiary === 'hoa' ? 'Name and role' : 'Name and department'} />
         </FormField>
       )}
       <FormField label={to === 'inspection' ? 'Inspection walk results' : 'Note'} htmlFor="st-note">
@@ -205,7 +206,7 @@ function StepForm({ to, busy, onSave, onCancel }: { to: string; busy: boolean; o
         <Button size="sm" isLoading={busy} onClick={() => {
           if (to === 'signed_off' && !by.trim()) return setError('Who signed off?');
           onSave({ on, note: note.trim() || null, signoff_by: by.trim() || null });
-        }}>{STEP_LABEL[to]}</Button>
+        }}>{stepLabel(to, beneficiary)}</Button>
       </div>
     </div>
   );
@@ -237,7 +238,7 @@ function RenewForm({ busy, onSave, onCancel }: { busy: boolean; onSave: (b: obje
   );
 }
 
-function DefectForm({ defect, busy, onSave, onCancel }: { defect?: EscrowDefect; busy: boolean; onSave: (b: object) => void; onCancel: () => void }) {
+function DefectForm({ defect, hoa, busy, onSave, onCancel }: { defect?: EscrowDefect; hoa: boolean; busy: boolean; onSave: (b: object) => void; onCancel: () => void }) {
   const [description, setDescription] = useState(defect?.description ?? '');
   const [location, setLocation] = useState(defect?.location ?? '');
   const [cost, setCost] = useState(defect ? Number(defect.repair_cost).toFixed(2) : '');
@@ -246,14 +247,14 @@ function DefectForm({ defect, busy, onSave, onCancel }: { defect?: EscrowDefect;
   return (
     <div className="space-y-3 rounded-lg border border-secondary-200 p-3">
       <FormField label="Defect" htmlFor="df-desc" required error={error}>
-        <TextInput id="df-desc" value={description} onChange={(ev) => setDescription(ev.target.value)} placeholder="e.g. Cut out and re-pour road section" />
+        <TextInput id="df-desc" value={description} onChange={(ev) => setDescription(ev.target.value)} placeholder={hoa ? 'e.g. Replant dead trees' : 'e.g. Cut out and re-pour road section'} />
       </FormField>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <FormField label="Location" htmlFor="df-loc"><TextInput id="df-loc" value={location} onChange={(ev) => setLocation(ev.target.value)} /></FormField>
         <FormField label="Repair cost ($)" htmlFor="df-cost"><TextInput id="df-cost" inputMode="decimal" value={cost} onChange={(ev) => setCost(ev.target.value)} /></FormField>
         <FormField label="Status" htmlFor="df-st">
           <Select id="df-st" value={status} onChange={(ev) => setStatus(ev.target.value as EscrowDefect['status'])}
-            options={[{ value: 'open', label: 'Open' }, { value: 'repaired', label: 'Repaired' }, { value: 'waived', label: 'Waived by the city' }]} />
+            options={[{ value: 'open', label: 'Open' }, { value: 'repaired', label: 'Repaired' }, { value: 'waived', label: hoa ? 'Waived by the HOA' : 'Waived by the city' }]} />
         </FormField>
       </div>
       <div className="flex justify-end gap-2">

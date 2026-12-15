@@ -10,16 +10,16 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { errorMessage } from '@/lib/api';
 import { formatDateOnly } from '@/lib/format';
 import { formatMoney, toCents } from '@/features/budgets/utils/money';
-import { BENEFICIARY_LABELS, ESCROW_STATUS, TAX_STATUS } from '../constants';
+import { BENEFICIARY_LABELS, ESCROW_STATUS, TAX_STATUS, escrowStatusLabel } from '../constants';
 import { useJurisdictions, useLongTail } from '../hooks/useLongTail';
-import type { Jurisdiction, PropertyTax } from '../types';
+import type { Escrow, Jurisdiction, PropertyTax } from '../types';
 import { EscrowDetailModal } from './EscrowDetailModal';
 import { EscrowFormModal } from './EscrowFormModal';
 import { JurisdictionModal, SoldPortionModal, TaxEditModal, TaxYearModal } from './TaxModals';
 
 const TH = 'px-4 py-3 font-medium text-secondary-500';
 type Open =
-  | { kind: 'new_escrow' }
+  | { kind: 'new_escrow'; hoa: boolean }
   | { kind: 'escrow'; id: string }
   | { kind: 'tax_year' }
   | { kind: 'tax'; tax: PropertyTax }
@@ -43,6 +43,8 @@ export function LongTailTab({ projectId, readOnly = false }: { projectId: string
   if (readOnly) Object.keys(can).forEach((k) => ((can as Record<string, boolean>)[k] = false));
   const noBudget = o.budget_status === 'none';
   const escrows = o.escrows.filter((e) => showClosed || !['released', 'cancelled'].includes(e.status));
+  const govEscrows = escrows.filter((e) => e.beneficiary !== 'hoa');
+  const hoaEscrows = escrows.filter((e) => e.beneficiary === 'hoa');
   const taxes = o.taxes.filter((t) => showClosed || !['sent_to_finance', 'cancelled'].includes(t.status));
 
   return (
@@ -68,55 +70,30 @@ export function LongTailTab({ projectId, readOnly = false }: { projectId: string
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="ghost" onClick={() => setShowClosed((v) => !v)}>{showClosed ? 'Hide closed' : 'Show closed'}</Button>
             {can.manage_escrows && !noBudget && (
-              <Button size="sm" leftIcon={<Plus className="h-4 w-4" />} onClick={() => setOpen({ kind: 'new_escrow' })}>New escrow</Button>
+              <Button size="sm" leftIcon={<Plus className="h-4 w-4" />} onClick={() => setOpen({ kind: 'new_escrow', hoa: false })}>New escrow</Button>
             )}
           </div>
         }
       >
-        {escrows.length === 0 ? (
-          <EmptyState title="No escrows" description="Roads to the city; landscaping, trails, common areas and benches to the HOA." />
+        {govEscrows.length === 0 ? (
+          <EmptyState title="No escrows" description="Works handed to the city or county, such as roads." />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-secondary-200 bg-secondary-50">
-                  <th className={TH}>Escrow</th>
-                  <th className={`${TH} hidden md:table-cell`}>Posted as</th>
-                  <th className={`${TH} text-right`}>Works</th>
-                  <th className={`${TH} text-right`}>Premium</th>
-                  <th className={`${TH} text-right`}>Repairs</th>
-                  <th className={TH}>Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-secondary-100">
-                {escrows.map((e) => (
-                  <tr key={e.id} className="align-top hover:bg-secondary-50">
-                    <td className="px-4 py-3">
-                      <button type="button" className="text-left font-medium text-secondary-900 hover:text-primary-600 hover:underline"
-                        onClick={() => setOpen({ kind: 'escrow', id: e.id })}>{e.name}</button>
-                      <div className="text-xs text-secondary-500">{BENEFICIARY_LABELS[e.beneficiary]}: {e.covered_areas.join(', ')}</div>
-                    </td>
-                    <td className="hidden px-4 py-3 text-secondary-700 md:table-cell">
-                      {e.security_form === 'bond' ? `Bond · ${e.holder_name ?? ''}` : 'Cash'}
-                      {e.bond_expiry_date && <div className="text-xs text-secondary-500">Expires {formatDateOnly(e.bond_expiry_date)}</div>}
-                    </td>
-                    <td className="px-4 py-3 text-right tabular-nums">{formatMoney(e.secured_amount)}</td>
-                    <td className="px-4 py-3 text-right tabular-nums">{formatMoney(e.premium_line_amount)}</td>
-                    <td className="px-4 py-3 text-right tabular-nums">
-                      {formatMoney(e.repair_line_amount)}
-                      {e.open_defects > 0 && <div className="text-xs text-warning-700">{e.open_defects} open defect(s)</div>}
-                    </td>
-                    <td className="px-4 py-3">
-                      <StatusBadge status={ESCROW_STATUS[e.status].label} variant={ESCROW_STATUS[e.status].variant} size="sm" />
-                      {!e.released_date && e.expected_release_date && (
-                        <div className="mt-1 text-xs text-secondary-500">Release {formatDateOnly(e.expected_release_date)}</div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <EscrowTable escrows={govEscrows} onOpen={(id) => setOpen({ kind: 'escrow', id })} />
+        )}
+      </Card>
+
+      <Card
+        title="HOA"
+        subtitle="Landscaping, trails, common areas and benches handed to the HOA, guaranteed by cash or a bond until it signs off."
+        padding="md"
+        actions={can.manage_escrows && !noBudget && (
+          <Button size="sm" leftIcon={<Plus className="h-4 w-4" />} onClick={() => setOpen({ kind: 'new_escrow', hoa: true })}>New HOA escrow</Button>
+        )}
+      >
+        {hoaEscrows.length === 0 ? (
+          <EmptyState title="No HOA escrows" description="Landscaping, trails, common areas and benches handed to the HOA." />
+        ) : (
+          <EscrowTable escrows={hoaEscrows} onOpen={(id) => setOpen({ kind: 'escrow', id })} />
         )}
       </Card>
 
@@ -192,12 +169,58 @@ export function LongTailTab({ projectId, readOnly = false }: { projectId: string
         )}
       </Card>
 
-      {open?.kind === 'new_escrow' && <EscrowFormModal projectId={projectId} onClose={() => setOpen(null)} />}
+      {open?.kind === 'new_escrow' && <EscrowFormModal projectId={projectId} hoa={open.hoa} onClose={() => setOpen(null)} />}
       {open?.kind === 'escrow' && <EscrowDetailModal escrowId={open.id} readOnly={readOnly} onClose={() => setOpen(null)} />}
       {open?.kind === 'tax_year' && <TaxYearModal projectId={projectId} onClose={() => setOpen(null)} />}
       {open?.kind === 'tax' && <TaxEditModal tax={open.tax} onClose={() => setOpen(null)} />}
       {open?.kind === 'sold' && <SoldPortionModal projectId={projectId} onClose={() => setOpen(null)} />}
       {open?.kind === 'jurisdiction' && <JurisdictionModal jurisdiction={open.j} onClose={() => setOpen(null)} />}
+    </div>
+  );
+}
+
+function EscrowTable({ escrows, onOpen }: { escrows: Escrow[]; onOpen: (id: string) => void }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-sm">
+        <thead>
+          <tr className="border-b border-secondary-200 bg-secondary-50">
+            <th className={TH}>Escrow</th>
+            <th className={`${TH} hidden md:table-cell`}>Posted as</th>
+            <th className={`${TH} text-right`}>Works</th>
+            <th className={`${TH} text-right`}>Premium</th>
+            <th className={`${TH} text-right`}>Repairs</th>
+            <th className={TH}>Status</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-secondary-100">
+          {escrows.map((e) => (
+            <tr key={e.id} className="align-top hover:bg-secondary-50">
+              <td className="px-4 py-3">
+                <button type="button" className="text-left font-medium text-secondary-900 hover:text-primary-600 hover:underline"
+                  onClick={() => onOpen(e.id)}>{e.name}</button>
+                <div className="text-xs text-secondary-500">{e.beneficiary === 'hoa' ? '' : `${BENEFICIARY_LABELS[e.beneficiary]}: `}{e.covered_areas.join(', ')}</div>
+              </td>
+              <td className="hidden px-4 py-3 text-secondary-700 md:table-cell">
+                {e.security_form === 'bond' ? `Bond · ${e.holder_name ?? ''}` : 'Cash'}
+                {e.bond_expiry_date && <div className="text-xs text-secondary-500">Expires {formatDateOnly(e.bond_expiry_date)}</div>}
+              </td>
+              <td className="px-4 py-3 text-right tabular-nums">{formatMoney(e.secured_amount)}</td>
+              <td className="px-4 py-3 text-right tabular-nums">{formatMoney(e.premium_line_amount)}</td>
+              <td className="px-4 py-3 text-right tabular-nums">
+                {formatMoney(e.repair_line_amount)}
+                {e.open_defects > 0 && <div className="text-xs text-warning-700">{e.open_defects} open defect(s)</div>}
+              </td>
+              <td className="px-4 py-3">
+                <StatusBadge status={escrowStatusLabel(e.status, e.beneficiary)} variant={ESCROW_STATUS[e.status].variant} size="sm" />
+                {!e.released_date && e.expected_release_date && (
+                  <div className="mt-1 text-xs text-secondary-500">Release {formatDateOnly(e.expected_release_date)}</div>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

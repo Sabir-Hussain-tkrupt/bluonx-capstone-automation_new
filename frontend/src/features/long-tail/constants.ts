@@ -22,6 +22,13 @@ export const STEP_LABEL: Record<string, string> = {
   cancelled: 'Cancel escrow',
 };
 
+/** An escrow owed to the HOA is signed off by the HOA, not the government. */
+export const escrowStatusLabel = (status: string, beneficiary: string) =>
+  beneficiary === 'hoa' && status === 'signed_off' ? 'HOA sign-off' : ESCROW_STATUS[status].label;
+
+export const stepLabel = (step: string, beneficiary: string) =>
+  beneficiary === 'hoa' && step === 'signed_off' ? 'Record HOA sign-off' : STEP_LABEL[step];
+
 /** Steps the field manager records; the rest are the project manager's. */
 export const FIELD_STEPS = new Set(['works_built', 'inspection', 'corrections', 'signed_off']);
 
