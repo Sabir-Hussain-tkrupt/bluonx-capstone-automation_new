@@ -308,3 +308,14 @@ def test_finance_handoff_email_mentions_the_vendor_invoice():
            "usd": lambda v: f"${v}", "link": "x", "vendor_invoice": {"invoice_number": "INV-9", "agreed_percent": "35.00"}}
     text = template_renderer.render_text("finance_handoff.txt", ctx)
     assert "INV-9 (attached)" in text and "35.00%" in text
+
+
+def test_contract_pdf_builds_with_progress_billing_and_retainage():
+    """Regression: the billing terms paragraph after "5. PAYMENT TERMS" nested a
+    <para> inside reportlab's own and the PDF build crashed (contract never sent)."""
+    from app.services import contract_pdf
+    for method in ("progress", "on_completion"):
+        pdf = contract_pdf.build_contract_pdf({"billing_method": method, "retainage_percent": "10",
+                                               "payment_due_days": 30, "award_amount": 110})
+        assert pdf.startswith(b"%PDF")
+    assert contract_pdf._split_para_blocks('5. TERMS <para a="1">x</para>') == ["5. TERMS", '<para a="1">x</para>']
