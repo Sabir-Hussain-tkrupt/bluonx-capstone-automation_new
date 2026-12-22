@@ -48,6 +48,11 @@ function ContingencySettingsForm({ initial }: { initial: ContingencySettings }) 
     critical: (initial.alert_recipients?.critical ?? []).join(', '),
     finance: (initial.finance_emails ?? []).join(', '),
     sales: (initial.sales_emails ?? []).join(', '),
+    tolerance: String(initial.alert_tolerance_points ?? 5),
+    watch: String(initial.status_watch_points ?? 0),
+    atRisk: String(initial.status_at_risk_points ?? 5),
+    checkpoint: (initial.checkpoint_escalation_emails ?? []).join(', '),
+    landDays: (initial.land_reminder_days ?? [30, 7, 1]).join(', '),
   }));
   const [error, setError] = useState<string>();
   const [limitError, setLimitError] = useState<string>();
@@ -85,6 +90,18 @@ function ContingencySettingsForm({ initial }: { initial: ContingencySettings }) 
       setAlertError('Check the payment settings: a valid executive amount, and {SEQ} in both PO formats.');
       return;
     }
+    const tolerance = parsePercentInput(form.tolerance);
+    const watch = parsePercentInput(form.watch);
+    const atRisk = parsePercentInput(form.atRisk);
+    if (tolerance == null || watch == null || atRisk == null || Number(watch) > Number(atRisk)) {
+      setAlertError('Points are 0 to 100, and Watch must not be above At risk.');
+      return;
+    }
+    const landDays = toList(form.landDays).map(Number);
+    if (landDays.some((d) => !Number.isInteger(d) || d < 0 || d > 365)) {
+      setAlertError('Land reminder days are whole numbers from 0 to 365.');
+      return;
+    }
     setError(undefined);
     setLimitError(undefined);
     setAlertError(undefined);
@@ -106,6 +123,11 @@ function ContingencySettingsForm({ initial }: { initial: ContingencySettings }) 
         alert_recipients: { warning: toList(form.warning), urgent: toList(form.urgent), critical: toList(form.critical) },
         finance_emails: toList(form.finance),
         sales_emails: toList(form.sales),
+        alert_tolerance_points: tolerance,
+        status_watch_points: watch,
+        status_at_risk_points: atRisk,
+        checkpoint_escalation_emails: toList(form.checkpoint),
+        land_reminder_days: landDays,
       },
       {
         onSuccess: () => toast({ variant: 'success', message: 'Contingency settings saved.' }),
@@ -131,13 +153,21 @@ function ContingencySettingsForm({ initial }: { initial: ContingencySettings }) 
         <FormField label="Target left after bidding %" htmlFor="cs-target" hint="Above this nothing happens.">
           <TextInput id="cs-target" inputMode="decimal" value={form.target} onChange={set('target')} />
         </FormField>
-        <FormField label="Escalate at or below %" htmlFor="cs-esc" hint="Emails the executives and finance.">
+        <FormField label="Escalate at or below %" htmlFor="cs-esc" hint="Emails the checkpoint escalation list and finance.">
           <TextInput id="cs-esc" inputMode="decimal" value={form.esc} onChange={set('esc')} />
+        </FormField>
+        <FormField
+          label="Checkpoint escalation emails"
+          htmlFor="cs-checkpoint"
+          hint="Told when bidding finishes far below target. Empty = every executive."
+          className="md:col-span-3"
+        >
+          <TextInput id="cs-checkpoint" value={form.checkpoint} onChange={set('checkpoint')} />
         </FormField>
         <FormField
           label="Field manager approval limit ($)"
           htmlFor="cs-limit"
-          hint="A variance above this also needs a manager's approval."
+          hint="Every payment needs a second internal approver; above this amount it must be the reports-to manager."
           error={limitError}
           className="md:col-span-3"
         >
@@ -150,6 +180,27 @@ function ContingencySettingsForm({ initial }: { initial: ContingencySettings }) 
           error={alertError}
         >
           <TextInput id="cs-near" inputMode="decimal" value={form.near} onChange={set('near')} />
+        </FormField>
+        <FormField
+          label="Health alert tolerance (points)"
+          htmlFor="cs-tol"
+          hint="Alert only when contingency left % is below work left % by more than this."
+        >
+          <TextInput id="cs-tol" inputMode="decimal" value={form.tolerance} onChange={set('tolerance')} />
+        </FormField>
+        <FormField
+          label="Owner dashboard: Watch after (points)"
+          htmlFor="cs-watch"
+          hint="Contingency left % below work left % by more than this."
+        >
+          <TextInput id="cs-watch" inputMode="decimal" value={form.watch} onChange={set('watch')} />
+        </FormField>
+        <FormField
+          label="Owner dashboard: At risk after (points)"
+          htmlFor="cs-risk"
+          hint="Also at risk: below the reserve, near zero or negative."
+        >
+          <TextInput id="cs-risk" inputMode="decimal" value={form.atRisk} onChange={set('atRisk')} />
         </FormField>
         <FormField
           label="Escalate undecided alerts after (days)"
@@ -199,10 +250,13 @@ function ContingencySettingsForm({ initial }: { initial: ContingencySettings }) 
         <FormField
           label="Land team emails"
           htmlFor="cs-land"
-          hint="Told about every approved payment, with the field manager's boss."
+          hint="Told about every approved payment, with the field manager's boss, and reminded of land critical dates."
           className="md:col-span-2"
         >
           <TextInput id="cs-land" value={form.land} onChange={set('land')} />
+        </FormField>
+        <FormField label="Land date reminders (days before)" htmlFor="cs-landdays" hint="e.g. 30, 7, 1">
+          <TextInput id="cs-landdays" value={form.landDays} onChange={set('landDays')} />
         </FormField>
         <FormField label="Default payment terms (days)" htmlFor="cs-terms" hint="New lines and cash flow. 30 days moves cash one month on.">
           <TextInput id="cs-terms" inputMode="numeric" value={form.terms} onChange={set('terms')} />
@@ -213,7 +267,7 @@ function ContingencySettingsForm({ initial }: { initial: ContingencySettings }) 
         <FormField
           label="Weekly owner summary emails"
           htmlFor="cs-owners"
-          hint="Get the owner summary every Monday, with PDF and Excel (e.g. Steve, Tom, Ashleigh and David)."
+          hint="Get the owner summary every Monday, with PDF and Excel. Separate with commas."
           className="md:col-span-3"
         >
           <TextInput id="cs-owners" value={form.owners} onChange={set('owners')} />

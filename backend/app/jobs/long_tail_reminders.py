@@ -5,6 +5,9 @@
   bond renewal  → each open escrow's bond at bond_renewal_reminder_days
                   (default 60) and again at 14 days: project manager, field
                   manager + finance
+  land dates    → v1.1 (Task 2.3): each open land critical date at the
+                  land_reminder_days tiers (default 30, 7, 1): project
+                  manager + land team emails
 
 In-app + email through EmailService (email_log). Each reminder is sent once per
 tier; failures are logged and the next run retries. See README.md for the job
@@ -26,6 +29,8 @@ from app.jobs.scheduler import DEFAULT_JOB_KWARGS, tracked_job
 from app.services.contingency_notifications import _role_users
 from app.services.contingency_service import get_settings
 from app.services.email_service import EmailService, create_email_provider
+from app.services.land_service import label as land_label
+from app.services.land_service import reminder_tier as land_tier
 from app.services.notification_service import create_notification
 from app.services.po_pdf import usd
 from app.services.template_renderer import template_renderer
@@ -83,7 +88,7 @@ async def _send(db, service: EmailService, people: list[dict], extra: list[str],
         except Exception:  # noqa: BLE001
             logger.exception("Long-tail reminder: notification for %s failed", u.get("id"))
     ctx = {"heading": title, "intro": message, "rows": rows, "link": link, "link_label": "Open the long-tail view"}
-    template = "property_tax_reminder" if email_type == "property_tax_reminder" else "bond_renewal_reminder"
+    template = email_type if email_type in ("property_tax_reminder", "land_critical_date_reminder") else "bond_renewal_reminder"
     html = template_renderer.render(f"{template}.html", ctx)
     text = template_renderer.render_text(f"{template}.txt", ctx)
     seen: set[str] = set()
@@ -102,7 +107,7 @@ async def _send(db, service: EmailService, people: list[dict], extra: list[str],
 
 async def run_long_tail_reminders(db, service: EmailService, today: date | None = None) -> dict:
     today = today or date.today()
-    counts = {"tax_reminders": 0, "bond_reminders": 0, "failed": 0}
+    counts = {"tax_reminders": 0, "bond_reminders": 0, "land_reminders": 0, "failed": 0}
     cfg = await run_in_threadpool(get_settings, db)
     finance_users, finance_emails = await run_in_threadpool(_finance, db, cfg)
     limit = asyncio.Semaphore(10)
@@ -180,7 +185,45 @@ async def run_long_tail_reminders(db, service: EmailService, today: date | None 
                 counts["failed"] += 1
                 logger.exception("Bond reminder %s failed", e.get("id"))
 
-    await asyncio.gather(*(tax(t) for t in taxes), *(bond(e) for e in escrows))
+    land_tiers = sorted({int(d) for d in cfg.get("land_reminder_days") or [30, 7, 1] if str(d).lstrip("-").isdigit()
+                         and int(d) >= 0}, reverse=True) or [30, 7, 1]
+    land_team = [e for e in cfg.get("land_team_emails") or [] if isinstance(e, str) and "@" in e]
+    land_dates = await run_in_threadpool(lambda: (
+        db.table("land_critical_dates").select("*").is_("deleted_at", "null").is_("completed_at", "null")
+        .gte("due_date", today.isoformat()).execute()
+    ).data or [])
+
+    async def land(d: dict) -> None:
+        async with limit:
+            try:
+                due = str(d["due_date"])[:10]
+                days = (date.fromisoformat(due) - today).days
+                tier = land_tier(days, land_tiers, d.get("last_reminder_days"))
+                if tier is None:
+                    return
+                people = await run_in_threadpool(_project_people, db, str(d["project_id"]), field=False)
+                project = await run_in_threadpool(lambda: (
+                    db.table("projects").select("name").eq("id", d["project_id"]).maybe_single().execute()))
+                name = ((project.data if project else None) or {}).get("name", "")
+                what = land_label(d)
+                when = "today" if days == 0 else f"in {days} day(s)"
+                title = f"Land date {when}: {what} ({name})"
+                rows = [("Project", name), ("Date", what), ("Due", due)]
+                if d.get("amount") is not None:
+                    rows.append(("Amount", usd(d["amount"])))
+                if d.get("notes"):
+                    rows.append(("Notes", d["notes"]))
+                await _send(db, service, people, land_team, ntype="land_critical_date", email_type="land_critical_date_reminder",
+                            title=title, message=f"{what} is due on {due}. Mark it done on the land line once handled.",
+                            rows=rows, project_id=str(d["project_id"]))
+                await run_in_threadpool(lambda: db.table("land_critical_dates").update(
+                    {"last_reminder_days": tier, "last_reminded_at": "now()"}).eq("id", d["id"]).execute())
+                counts["land_reminders"] += 1
+            except Exception:  # noqa: BLE001
+                counts["failed"] += 1
+                logger.exception("Land date reminder %s failed", d.get("id"))
+
+    await asyncio.gather(*(tax(t) for t in taxes), *(bond(e) for e in escrows), *(land(d) for d in land_dates))
     return counts
 
 

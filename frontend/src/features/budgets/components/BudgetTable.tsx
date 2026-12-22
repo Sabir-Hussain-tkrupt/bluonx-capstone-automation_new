@@ -30,6 +30,8 @@ export interface BudgetTableActions {
   onAddVariance: (line: BudgetLine) => void;
   onOpenVariance: (varianceId: string) => void;
   onPay?: (line: BudgetLine) => void;
+  /** v1.1: land disbursements (earnest money, extension, closing funds, closing costs). */
+  onLandPay?: (line: BudgetLine) => void;
   onContractTerms?: (line: BudgetLine) => void;
 }
 
@@ -188,6 +190,8 @@ function BudgetRow({ projectId, line, canEdit, canAddVariance, canPay, canMoveUp
     canAddVariance && !isVariance && !isUnallocated && !['contingency', 'land'].includes(line.line_type);
   const canHaveTm = ['bid_activity', 'soft_cost'].includes(line.line_type);
   const payable = canPay && !!actions.onPay && line.line_type === 'bid_activity' && !!line.award_id;
+  const isLand = line.line_type === 'land';
+  const landPayable = canPay && isLand && !!actions.onLandPay;
 
   return (
     <tr className="transition-colors hover:bg-secondary-50">
@@ -261,7 +265,7 @@ function BudgetRow({ projectId, line, canEdit, canAddVariance, canPay, canMoveUp
       <td className="hidden px-4 py-3 text-secondary-700 lg:table-cell">{CASH_BUCKET_LABELS[line.cash_bucket]}</td>
       {(canEdit || canAddVariance || canPay) && (
         <td className="px-4 py-3 text-right">
-          {(isVariance ? !!line.variance_id : canEdit || canHaveVariance || payable) && (
+          {(isVariance ? !!line.variance_id : canEdit || canHaveVariance || payable || landPayable) && (
             <DropdownMenu
               trigger={
                 <IconButton
@@ -280,6 +284,16 @@ function BudgetRow({ projectId, line, canEdit, canAddVariance, canPay, canMoveUp
               {payable && (
                 <DropdownMenuItem icon={<BadgeDollarSign className="h-4 w-4" />} onClick={() => actions.onPay?.(line)}>
                   Approve for payment
+                </DropdownMenuItem>
+              )}
+              {landPayable && (
+                <DropdownMenuItem icon={<BadgeDollarSign className="h-4 w-4" />} onClick={() => actions.onLandPay?.(line)}>
+                  Request land payment
+                </DropdownMenuItem>
+              )}
+              {isLand && (canEdit || landPayable) && (
+                <DropdownMenuItem icon={<Landmark className="h-4 w-4" />} onClick={() => actions.onClosings(line)}>
+                  Closings &amp; land dates
                 </DropdownMenuItem>
               )}
               {canEdit && line.contract_id && actions.onContractTerms && (
@@ -306,11 +320,6 @@ function BudgetRow({ projectId, line, canEdit, canAddVariance, canPay, canMoveUp
               {canHaveTm && (
                 <DropdownMenuItem icon={<Plus className="h-4 w-4" />} onClick={() => actions.onAddTmPortion(line)}>
                   Add T&amp;M portion
-                </DropdownMenuItem>
-              )}
-              {line.line_type === 'land' && (
-                <DropdownMenuItem icon={<Landmark className="h-4 w-4" />} onClick={() => actions.onClosings(line)}>
-                  Phased closings
                 </DropdownMenuItem>
               )}
               {removable && (

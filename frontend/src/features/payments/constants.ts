@@ -12,7 +12,15 @@ export const PAYMENT_STATUS: Record<string, { label: string; variant: StatusVari
   cancelled: { label: 'Withdrawn', variant: 'neutral' },
 };
 
-export function kindLabel(p: Pick<Payment, 'payment_kind' | 'progress_percent'>): string {
+const LAND_KIND: Record<string, string> = {
+  earnest_money: 'Earnest money',
+  extension_payment: 'Extension payment',
+  closing_funds: 'Closing funds',
+  closing_costs: 'Closing costs',
+};
+
+export function kindLabel(p: Pick<Payment, 'payment_kind' | 'progress_percent'> & Pick<Partial<Payment>, 'land_disbursement_type'>): string {
+  if (p.land_disbursement_type) return `Land: ${LAND_KIND[p.land_disbursement_type] ?? p.land_disbursement_type}`;
   if (p.payment_kind === 'progress') return `Progress ${p.progress_percent ? `${Number(p.progress_percent)}%` : ''}`.trim();
   if (p.payment_kind === 'retainage_release') return 'Retainage release';
   return 'Full payment';

@@ -17,7 +17,7 @@ from app.services.po_pdf import approvers_text, kind_label
 HEADERS = [
     "PO number", "Approved on", "Project", "Line", "Trade", "Vendor", "Contract number", "Invoice number",
     "Payment", "Work value", "Retainage held", "Amount to pay", "Expected payment date", "Approvers",
-    "Sent to finance", "Delivery status",
+    "Sent to finance", "Delivery status", "Business entity",
 ]
 
 # QuickBooks Online → Import data → Bills. Column names as QuickBooks expects.
@@ -45,7 +45,7 @@ def row_values(h: dict) -> list:
         p.get("trade"), p.get("vendor"), p.get("contract_number"), p.get("invoice_number"), kind_label(p),
         _money(p.get("gross_amount")), _money(p.get("retainage_amount")), _money(p.get("amount") or h.get("amount")),
         p.get("expected_payment_date"), approvers_text(p), (h.get("sent_at") or "")[:19],
-        h.get("delivery_status") or h.get("status"),
+        h.get("delivery_status") or h.get("status"), p.get("business_entity") or "",
     ]
 
 
@@ -70,7 +70,7 @@ def to_xlsx(handoffs: list[dict]) -> bytes:
         ws.append([float(v) if isinstance(v, Decimal) else v for v in values])
         for col in (10, 11, 12):
             ws.cell(row=ws.max_row, column=col).number_format = "$#,##0.00"
-    for i, width in enumerate([16, 12, 24, 28, 18, 24, 16, 14, 26, 12, 12, 12, 14, 48, 20, 14], start=1):
+    for i, width in enumerate([16, 12, 24, 28, 18, 24, 16, 14, 26, 12, 12, 12, 14, 48, 20, 14, 14], start=1):
         ws.column_dimensions[ws.cell(row=1, column=i).column_letter].width = width
     out = io.BytesIO()
     wb.save(out)

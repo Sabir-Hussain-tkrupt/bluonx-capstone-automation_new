@@ -153,4 +153,9 @@ export interface ContingencySettings {
   owner_summary_emails: string[];
   finance_emails: string[];
   sales_emails: string[];
+  alert_tolerance_points: number | string;
+  status_watch_points: number | string;
+  status_at_risk_points: number | string;
+  checkpoint_escalation_emails: string[];
+  land_reminder_days: number[];
 }

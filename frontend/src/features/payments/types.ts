@@ -36,6 +36,10 @@ export interface Payment {
   variance_id: string | null;
   contract_number: string | null;
   retainage_percent: string | null;
+  /** v1.1: land disbursements (two internal approvals, the second an executive). */
+  land_disbursement_type?: 'earnest_money' | 'extension_payment' | 'closing_funds' | 'closing_costs' | null;
+  payee_name?: string | null;
+  business_entity?: 'bluonx' | 'capstone' | null;
   amount: string;
   gross_amount: string;
   retainage_amount: string;

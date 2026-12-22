@@ -13,9 +13,9 @@ from app.models.common import BluOnXBase
 
 
 class CompanyCashItem(BluOnXBase):
-    item_type: Literal["overhead", "deposit", "closing", "vertical_construction", "other"]
+    item_type: Literal["overhead", "deposit", "closing", "vertical_construction", "reimbursement", "other"]
     direction: Literal["out", "in"]
-    cash_bucket: Literal["land", "vertical_construction", "overhead", "deposits", "closings"]
+    cash_bucket: Literal["land", "vertical_construction", "overhead", "deposits", "closings", "reimbursements"]
     business_entity: Literal["bluonx", "capstone"] | None = None
     project_id: UUID | None = None
     description: str = Field(min_length=1, max_length=255)

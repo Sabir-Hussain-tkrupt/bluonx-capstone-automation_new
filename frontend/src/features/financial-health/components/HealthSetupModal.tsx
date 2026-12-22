@@ -31,7 +31,6 @@ export function HealthSetupModal({ health, onClose }: HealthSetupModalProps) {
   const [manager, setManager] = useState(health.manager_id ?? '');
   const [field, setField] = useState(health.field_manager_id ?? '');
   const [reserve, setReserve] = useState(health.reserve ?? '');
-  const [entity, setEntity] = useState(health.business_entity ?? '');
   const [error, setError] = useState<string>();
 
   const completed = health.project_status === 'completed';
@@ -44,7 +43,7 @@ export function HealthSetupModal({ health, onClose }: HealthSetupModalProps) {
     }
     setError(undefined);
     update.mutate(
-      { manager_id: manager || null, field_manager_id: field || null, reserve: parsed, business_entity: (entity || null) as 'bluonx' | 'capstone' | null },
+      { manager_id: manager || null, field_manager_id: field || null, reserve: parsed},
       {
         onSuccess: () => {
           toast({ variant: 'success', message: 'Health setup saved.' });
@@ -83,14 +82,6 @@ export function HealthSetupModal({ health, onClose }: HealthSetupModalProps) {
             options={people(health.team, ['field_manager'], health.field_manager_id, 'Not assigned')}
             value={field}
             onChange={(e) => setField(e.target.value)}
-          />
-        </FormField>
-        <FormField label="Business" htmlFor="hs-entity" hint="Which owner dashboard view the project belongs to.">
-          <Select
-            id="hs-entity"
-            options={[{ value: '', label: 'Not set' }, { value: 'bluonx', label: 'Blu OnX (land / horizontal)' }, { value: 'capstone', label: 'Capstone (vertical)' }]}
-            value={entity}
-            onChange={(e) => setEntity(e.target.value)}
           />
         </FormField>
         <FormField

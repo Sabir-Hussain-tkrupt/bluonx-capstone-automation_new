@@ -36,9 +36,16 @@ def test_discovery_example_alerts():
 
 
 def test_no_buffer_and_exact_boundary():
-    # Work budget 107k − 7k = 100k, 30k spent → 70% work left; 7k of 10k = 70% left: equal, no alert.
-    assert _active(_input(total_budget=D("107000"), contingency=D("7000"))) == set()
-    assert _active(_input(total_budget=D("107000"), contingency=D("6999.99"))) == {fh.HEALTH}
+    # With no tolerance: work budget 107k − 7k = 100k, 30k spent → 70% work left; 7k of 10k = 70% left.
+    strict = {"tolerance_points": D("0")}
+    assert _active(_input(total_budget=D("107000"), contingency=D("7000"), **strict)) == set()
+    assert _active(_input(total_budget=D("107000"), contingency=D("6999.99"), **strict)) == {fh.HEALTH}
+
+
+def test_default_tolerance_is_five_points():
+    # v1.1 (Task 5.2): 70% work left, 65% contingency left = 5 points behind: no alert yet.
+    assert _active(_input(total_budget=D("106500"), contingency=D("6500"))) == set()
+    assert _active(_input(total_budget=D("106500"), contingency=D("6499.99"))) == {fh.HEALTH}
 
 
 def test_land_and_contingency_are_not_work():

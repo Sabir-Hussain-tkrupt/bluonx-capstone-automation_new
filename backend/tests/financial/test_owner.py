@@ -12,8 +12,10 @@ from app.services import owner_service as svc
 from app.services.template_renderer import template_renderer
 
 
-def _status(**kw):
-    base = dict(live=True, on_hold=False, active=set(), proceed_approved=set())
+def _status(result=None, **kw):
+    base = dict(live=True, on_hold=False, active=set(), gap_points=None)
+    if result is not None:
+        base.update(active={c.type for c in result.checks if c.active}, gap_points=fh.gap(result))
     return fh.owner_status(**{**base, **kw})
 
 
@@ -22,18 +24,34 @@ def test_status_examples_from_the_spec():
     half = fh.calculate(fh.HealthInput(total_budget=D("110000"), contingency=D("5000"), contingency_base=D("10000"),
                                        lines=(fh.Line(approved=D("52500")),)))
     assert fh.pct_out(half.contingency_left_pct) == "50.00" and fh.pct_out(half.work_left_pct) == "50.00"
-    assert _status(active={c.type for c in half.checks if c.active}) == fh.ON_TRACK
-    # 10% through with half used: shortfall → at risk.
+    assert _status(half) == fh.ON_TRACK
+    # 10% through with half used: 40-point shortfall → at risk.
     fast = fh.calculate(fh.HealthInput(total_budget=D("105000"), contingency=D("5000"), contingency_base=D("10000"),
                                        lines=(fh.Line(approved=D("10000")),)))
-    assert _status(active={c.type for c in fast.checks if c.active}) == fh.AT_RISK
+    assert _status(fast) == fh.AT_RISK
 
 
-def test_status_follows_the_decisions():
-    assert _status(active={fh.HEALTH}, proceed_approved={fh.HEALTH}) == fh.WATCH
-    assert _status(active={fh.HEALTH, fh.RESERVE}, proceed_approved={fh.HEALTH}) == fh.AT_RISK
-    assert _status(on_hold=True, active={fh.HEALTH}) == fh.ON_HOLD
+def test_status_thresholds_v1_1():
+    # 0 to 5 points behind: watch, and no alert (within the 5-point tolerance).
+    assert _status(gap_points=D("3")) == fh.WATCH
+    assert _status(gap_points=D("5")) == fh.WATCH
+    assert _status(gap_points=D("5.01")) == fh.AT_RISK
+    assert _status(gap_points=D("0")) == fh.ON_TRACK
+    assert _status(gap_points=D("-10")) == fh.ON_TRACK
+    # Below the reserve, near zero or negative: at risk whatever the gap.
+    assert _status(gap_points=D("-10"), active={fh.RESERVE}) == fh.AT_RISK
+    assert _status(on_hold=True, gap_points=D("20")) == fh.ON_HOLD
     assert _status(live=False) == fh.NOT_BASELINED
+
+
+def test_alert_tolerance():
+    def check(contingency: str, spent: str) -> bool:
+        r = fh.calculate(fh.HealthInput(total_budget=D("110000"), contingency=D(contingency), contingency_base=D("10000"),
+                                        lines=(fh.Line(approved=D(spent)),)))
+        return next(c for c in r.checks if c.type == fh.HEALTH).active
+    # Work left 50%: contingency left 47% (3 points) → no alert; 40% (10 points) → alert.
+    assert check("4700", "52500") is False
+    assert check("4000", "52000") is True
 
 
 ROWS = [

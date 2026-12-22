@@ -128,6 +128,25 @@ export interface LandClosing {
   actual_closing_date: string | null;
   status: 'planned' | 'closed' | 'cancelled';
   notes: string | null;
+  actual_closing_cost: number | string | null;
+  settlement_reference: string | null;
+}
+
+export type LandDateKind = 'due_diligence_end' | 'earnest_money_nonrefundable' | 'extension_deadline' | 'closing' | 'other';
+
+/** v1.1 (Task 2.3): a date in the land contract, reminded before it is due. */
+export interface LandCriticalDate {
+  id: string;
+  project_id: string;
+  budget_line_id: string;
+  kind: LandDateKind;
+  label: string | null;
+  display_label: string;
+  due_date: string;
+  amount: string | null;
+  notes: string | null;
+  completed_at: string | null;
+  last_reminder_days: number | null;
 }
 
 export interface BudgetTemplate {

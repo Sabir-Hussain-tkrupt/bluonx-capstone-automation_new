@@ -969,6 +969,35 @@ GRANT EXECUTE ON FUNCTION public.fn_review_progress_report(UUID, UUID, TEXT, NUM
 
 
 -- ============================================================================
+-- PLAN v1.1 FEEDBACK (v4.12 — migration 20261221_financial_v1_1_feedback)
+-- ============================================================================
+-- Land critical dates: read by any active internal user, written by the backend.
+ALTER TABLE public.land_critical_dates ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.land_critical_dates FROM anon;
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.land_critical_dates FROM authenticated;
+GRANT SELECT ON TABLE public.land_critical_dates TO authenticated;
+GRANT ALL ON TABLE public.land_critical_dates TO service_role;
+DROP POLICY IF EXISTS land_critical_dates_select_authenticated ON public.land_critical_dates;
+CREATE POLICY land_critical_dates_select_authenticated ON public.land_critical_dates
+  FOR SELECT TO authenticated USING ((SELECT private.is_active_user()));
+
+REVOKE ALL ON FUNCTION public.fn_request_land_disbursement(UUID, UUID, TEXT, NUMERIC, TEXT, UUID, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_request_land_disbursement(UUID, UUID, TEXT, NUMERIC, TEXT, UUID, TEXT) TO service_role;
+
+
+-- ============================================================================
+-- SEND PROJECT DOCUMENTS (v4.13 — migration 20261222_document_shares)
+-- document_shares / document_share_files: backend only (service_role). They
+-- hold link token hashes, so app users get no access; the API serves them.
+-- ============================================================================
+ALTER TABLE public.document_shares      ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.document_share_files ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.document_shares      FROM anon, authenticated;
+REVOKE ALL ON TABLE public.document_share_files FROM anon, authenticated;
+GRANT ALL ON TABLE public.document_shares      TO service_role;
+GRANT ALL ON TABLE public.document_share_files TO service_role;
+
+-- ============================================================================
 -- STEP 6: VERIFICATION QUERY
 -- ============================================================================
 -- Run this after applying the migration to confirm RLS is enabled on

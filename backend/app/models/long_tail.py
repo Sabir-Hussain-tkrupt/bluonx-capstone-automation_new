@@ -66,6 +66,13 @@ class EscrowSave(BluOnXBase):
             raise ValueError("List at least one area")
         return out
 
+    @model_validator(mode="after")
+    def _hoa_cash_only(self) -> "EscrowSave":
+        # The HOA is guaranteed by cash only: no bond, no premium.
+        if self.beneficiary == "hoa" and self.security_form != "cash":
+            raise ValueError("The HOA takes cash only, not a bond")
+        return self
+
 
 class EscrowTransition(BluOnXBase):
     to: Literal["posted", "works_built", "inspection", "corrections", "signed_off", "released", "cancelled"]
@@ -118,5 +125,21 @@ class TaxUpdate(BluOnXBase):
 
 
 class SoldPortion(BluOnXBase):
-    percent: Decimal = Field(ge=0, le=100, max_digits=5, decimal_places=2)
+    """The share sold as a %, or (v1.1 · Task 7.4) as acres sold of the parcel's acres."""
+
+    percent: Decimal | None = Field(default=None, ge=0, le=100, max_digits=5, decimal_places=2)
+    parcel_acres: Decimal | None = Field(default=None, gt=0, max_digits=16, decimal_places=4)
+    sold_acres: Decimal | None = Field(default=None, ge=0, max_digits=16, decimal_places=4)
     from_year: int | None = Field(default=None, ge=2000, le=2200)
+
+    @model_validator(mode="after")
+    def _percent_or_acres(self) -> "SoldPortion":
+        if (self.parcel_acres is None) != (self.sold_acres is None):
+            raise ValueError("Enter both the parcel acres and the acres sold")
+        if self.parcel_acres is not None:
+            if self.sold_acres > self.parcel_acres:
+                raise ValueError("Acres sold cannot be more than the parcel acres")
+            self.percent = (self.sold_acres * 100 / self.parcel_acres).quantize(Decimal("0.01"))
+        if self.percent is None:
+            raise ValueError("Enter the % sold, or the acres")
+        return self

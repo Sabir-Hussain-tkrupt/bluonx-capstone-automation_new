@@ -80,7 +80,7 @@ async def create_variance(
         )
     except FinancialError as exc:
         raise _http(exc) from exc
-    await financial_health_service.after_change(db, row["project_id"], email_service)
+    await financial_health_service.after_change_background(db, row["project_id"], email_service)
     await variance_notifications.submitted(db, variance=row, actor=user)
     return row
 
@@ -100,7 +100,7 @@ async def update_variance(
         )
     except FinancialError as exc:
         raise _http(exc) from exc
-    await financial_health_service.after_change(db, row["project_id"], email_service)
+    await financial_health_service.after_change_background(db, row["project_id"], email_service)
     await variance_notifications.submitted(db, variance=row, actor=user)
     return row
 
@@ -119,7 +119,7 @@ async def cancel_variance(
         )
     except FinancialError as exc:
         raise _http(exc) from exc
-    await financial_health_service.after_change(db, row["project_id"])
+    await financial_health_service.after_change_background(db, row["project_id"])
     return row
 
 
@@ -142,7 +142,7 @@ async def approve_variance(
     except FinancialError as exc:
         raise _http(exc) from exc
     row, payment = row
-    await financial_health_service.after_change(db, row["project_id"], email_service)
+    await financial_health_service.after_change_background(db, row["project_id"], email_service)
     # Routing, PO, trade / land team / finance emails: the payment engine's.
     await payment_notifications.after_step(db, email_service, pa=payment, actor=user)
     if row["status"] == "approved":
@@ -167,6 +167,6 @@ async def reject_variance(
         )
     except FinancialError as exc:
         raise _http(exc) from exc
-    await financial_health_service.after_change(db, row["project_id"], email_service)
+    await financial_health_service.after_change_background(db, row["project_id"], email_service)
     await variance_notifications.decided(db, email_service, variance=row, actor=user)
     return row

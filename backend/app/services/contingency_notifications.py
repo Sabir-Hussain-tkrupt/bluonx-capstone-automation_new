@@ -3,7 +3,8 @@
   top-up requested      → executives: in-app + email
   top-up decided        → requester: in-app; when approved, finance + sales
                           (finance role, finance_emails, sales_emails): email
-  bidding checkpoint    → far below target: executives + finance: in-app + email
+  bidding checkpoint    → far below target: the checkpoint escalation list (setting;
+                          empty = executives) + finance: in-app + email
 
 Every function is called AFTER the money change has committed and never
 raises: a failed email must not undo or fail the financial action. Failures are
@@ -197,12 +198,18 @@ async def bidding_completed(
             f"(target {target}%). Review before sale prices are set."
         )
         cfg = get_settings(db)
-        people = _role_users(db, "executive") + _role_users(db, "finance")
+        # v1.1: recipients come from financial settings; empty = every executive.
+        listed = _setting_emails(cfg.get("checkpoint_escalation_emails"))
+        executives = _role_users(db, "executive")
+        if listed:
+            executives = [u for u in executives if (u.get("email") or "").lower() in {e.lower() for e in listed}]
+        people = executives + _role_users(db, "finance")
         unique = list({u["id"]: u for u in people}.values())
         _notify(db, unique, ntype="bidding_checkpoint_alert", title=title, message=message, project_id=project_id)
         await _email(
             email_service,
-            [u["email"] for u in unique if u.get("email")] + _setting_emails(cfg.get("finance_emails")),
+            list(dict.fromkeys([u["email"] for u in unique if u.get("email")] + listed
+                               + _setting_emails(cfg.get("finance_emails")))),
             subject=title,
             lines=[
                 message,

@@ -51,6 +51,8 @@ class ProjectCreate(BluOnXBase):
     zip_code: str | None = Field(default=None, max_length=20)
     budget: Decimal | None = Field(default=None, ge=0)
     status: Literal["planning", "active", "on_hold", "completed", "cancelled"] = "planning"
+    # Task 1.3: Blu OnX (land / horizontal) or Capstone (vertical).
+    business_entity: Literal["bluonx", "capstone"] | None = None
     start_date: date | None = None
     estimated_end_date: date | None = None
 
@@ -71,6 +73,7 @@ class ProjectUpdate(BluOnXBase):
     zip_code: str | None = Field(default=None, max_length=20)
     budget: Decimal | None = Field(default=None, ge=0)
     status: Literal["planning", "active", "on_hold", "completed", "cancelled"] | None = None
+    business_entity: Literal["bluonx", "capstone"] | None = None
     start_date: date | None = None
     estimated_end_date: date | None = None
 
@@ -97,6 +100,7 @@ class ProjectResponse(BluOnXBase):
     longitude: Decimal | None = None
     budget: Decimal | None = None
     status: str
+    business_entity: str | None = None
     start_date: date | None = None
     estimated_end_date: date | None = None
     created_by: UUID

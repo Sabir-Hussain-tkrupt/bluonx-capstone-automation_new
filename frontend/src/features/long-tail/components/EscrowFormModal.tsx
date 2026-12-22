@@ -30,7 +30,7 @@ export function EscrowFormModal({ projectId, escrow, hoa = false, onClose }: Pro
     name: escrow?.name ?? '',
     beneficiary: escrow?.beneficiary ?? (hoa ? 'hoa' : 'city'),
     areas: (escrow?.covered_areas ?? []).join(', '),
-    form: escrow?.security_form ?? 'bond',
+    form: escrow?.security_form ?? (hoa ? 'cash' : 'bond'),
     holder_type: escrow?.holder_type ?? 'insurance_company',
     holder_name: escrow?.holder_name ?? '',
     secured: escrow ? Number(escrow.secured_amount).toFixed(2) : '',
@@ -48,6 +48,8 @@ export function EscrowFormModal({ projectId, escrow, hoa = false, onClose }: Pro
     setF((s) => ({ ...s, [k]: e.target.value }));
 
   const isHoa = f.beneficiary === 'hoa';
+  /** HOA items are always cash. */
+  const form = isHoa ? 'cash' : f.form;
   const pct = jurisdictions.find((j) => j.id === f.jurisdiction)?.repair_estimate_percent;
   const secured = parseMoneyInput(f.secured);
   const suggested = secured && pct != null ? Math.round((toCents(secured) * Number(pct)) / 100) : null;
@@ -58,13 +60,13 @@ export function EscrowFormModal({ projectId, escrow, hoa = false, onClose }: Pro
     const repair = f.repair.trim() ? parseMoneyInput(f.repair) : null;
     if (!f.name.trim() || !areas.length || !secured) return setError('Enter a name, the areas and the value of the works.');
     if (premium == null || (f.repair.trim() && repair == null)) return setError('Check the amounts.');
-    if (f.form === 'bond' && !f.holder_name.trim()) return setError('A bond needs its holder.');
+    if (form === 'bond' && !f.holder_name.trim()) return setError('A bond needs its holder.');
     setError(undefined);
     const body = {
-      name: f.name.trim(), beneficiary: f.beneficiary, covered_areas: areas, security_form: f.form,
-      holder_type: f.form === 'bond' ? f.holder_type : null, holder_name: f.holder_name.trim() || null,
-      secured_amount: secured, premium_amount: f.form === 'bond' ? premium : '0', premium_frequency: f.frequency,
-      bond_number: f.bond_number.trim() || null, bond_expiry_date: f.form === 'bond' && f.expiry ? f.expiry : null,
+      name: f.name.trim(), beneficiary: f.beneficiary, covered_areas: areas, security_form: form,
+      holder_type: form === 'bond' ? f.holder_type : null, holder_name: form === 'bond' ? f.holder_name.trim() || null : null,
+      secured_amount: secured, premium_amount: form === 'bond' ? premium : '0', premium_frequency: f.frequency,
+      bond_number: form === 'bond' ? f.bond_number.trim() || null : null, bond_expiry_date: form === 'bond' && f.expiry ? f.expiry : null,
       jurisdiction_id: f.jurisdiction || null, repair_estimate: repair,
       expected_release_date: f.release || null, notes: f.notes.trim() || null,
     };
@@ -74,10 +76,10 @@ export function EscrowFormModal({ projectId, escrow, hoa = false, onClose }: Pro
         : { method: 'post', url: API_ENDPOINTS.PROJECT_ESCROWS(projectId), body },
       {
         onSuccess: () => {
-          toast({ variant: 'success', message: escrow ? 'Escrow saved.' : 'Escrow set up with its premium and repairs lines.' });
+          toast({ variant: 'success', message: isHoa ? 'HOA saved with its repairs line.' : escrow ? 'Escrow saved.' : 'Escrow set up with its premium and repairs lines.' });
           onClose();
         },
-        onError: (e) => toast({ variant: 'danger', message: errorMessage(e, 'Could not save the escrow.') }),
+        onError: (e) => toast({ variant: 'danger', message: errorMessage(e, isHoa ? 'Could not save the HOA.' : 'Could not save the escrow.') }),
       },
     );
   };
@@ -86,7 +88,7 @@ export function EscrowFormModal({ projectId, escrow, hoa = false, onClose }: Pro
     <Modal
       isOpen
       onClose={() => !save.isPending && onClose()}
-      title={`${escrow ? 'Edit' : 'New'} ${isHoa ? 'HOA escrow' : 'escrow'}`}
+      title={`${escrow ? 'Edit' : 'New'} ${isHoa ? 'HOA' : 'escrow'}`}
       size="lg"
       footer={
         <>
@@ -100,7 +102,7 @@ export function EscrowFormModal({ projectId, escrow, hoa = false, onClose }: Pro
           <TextInput id="es-name" value={f.name} onChange={set('name')} placeholder={isHoa ? 'e.g. Phase 1 landscaping' : 'e.g. Phase 1 roads'} />
         </FormField>
         {!hoa && (
-          <FormField label="Owed to" htmlFor="es-ben" hint={escrow ? 'HOA escrows are listed in the HOA section.' : undefined}>
+          <FormField label="Owed to" htmlFor="es-ben" hint={escrow ? 'Choosing HOA moves it to the HOA section, as cash.' : undefined}>
             <Select id="es-ben" value={f.beneficiary} onChange={set('beneficiary')}
               options={[
                 { value: 'city', label: 'City' }, { value: 'county', label: 'County' },
@@ -111,7 +113,7 @@ export function EscrowFormModal({ projectId, escrow, hoa = false, onClose }: Pro
         <FormField label="Areas covered" htmlFor="es-areas" required hint="One or several, separated by commas." className={hoa ? 'md:col-span-2' : undefined}>
           <TextInput id="es-areas" value={f.areas} onChange={set('areas')} placeholder={isHoa ? 'landscaping, trails, common areas, benches' : 'roads'} />
         </FormField>
-        <div className="md:col-span-2">
+        {!isHoa && <div className="md:col-span-2">
           <RadioGroup
             name="es-form"
             legend="Posted as"
@@ -123,15 +125,16 @@ export function EscrowFormModal({ projectId, escrow, hoa = false, onClose }: Pro
               { value: 'cash', label: 'Cash', description: 'Goes out when posted, comes back on release' },
             ]}
           />
-        </div>
-        <FormField label="Value of the works ($)" htmlFor="es-sec" required>
+        </div>}
+        <FormField label={isHoa ? 'Cash posted with the HOA ($)' : 'Value of the works ($)'} htmlFor="es-sec" required
+          hint={isHoa ? 'Goes out when posted, comes back when the HOA signs off.' : undefined}>
           <TextInput id="es-sec" inputMode="decimal" value={f.secured} onChange={set('secured')} />
         </FormField>
         <FormField label="City / county standard" htmlFor="es-j" hint="Sets the default repair estimate %.">
           <Select id="es-j" value={f.jurisdiction} onChange={set('jurisdiction')}
             options={[{ value: '', label: 'Not set' }, ...jurisdictions.map((j) => ({ value: j.id, label: j.name }))]} />
         </FormField>
-        {f.form === 'bond' && (
+        {form === 'bond' && (
           <>
             <FormField label="Holder" htmlFor="es-ht">
               <Select id="es-ht" value={f.holder_type} onChange={set('holder_type')}

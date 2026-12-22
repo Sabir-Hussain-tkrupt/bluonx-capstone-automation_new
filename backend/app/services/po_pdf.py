@@ -17,6 +17,8 @@ from reportlab.lib.units import inch
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 KIND_LABELS = {"full": "Full payment", "progress": "Progress payment", "retainage_release": "Retainage release"}
+LAND_LABELS = {"earnest_money": "Land: earnest money", "extension_payment": "Land: extension payment",
+               "closing_funds": "Land: closing funds", "closing_costs": "Land: closing costs"}
 APPROVER_LABELS = (
     ("work_confirmed_by", "Work confirmed by"),
     ("field_approved_by", "Field approval"),
@@ -33,6 +35,8 @@ def usd(value: Any) -> str:
 
 
 def kind_label(payload: dict) -> str:
+    if payload.get("land_disbursement_type"):
+        return LAND_LABELS.get(payload["land_disbursement_type"], "Land disbursement")
     label = KIND_LABELS.get(payload.get("payment_kind") or "", "Payment")
     if payload.get("payment_kind") == "progress" and payload.get("progress_percent") is not None:
         label += f" ({Decimal(str(payload['progress_percent'])).normalize():f}% of the line)"
@@ -61,6 +65,7 @@ def build(payload: dict) -> bytes:
         ("Contract number", payload.get("contract_number") or "—"),
         ("Approved on", payload.get("approved_on")),
         ("Project", payload.get("project")),
+        ("Business entity", payload.get("business_entity") or "—"),
         ("Budget line", payload.get("line")),
         ("Trade", payload.get("trade") or "—"),
         ("Pay to", payload.get("vendor") or "—"),
@@ -77,7 +82,7 @@ def build(payload: dict) -> bytes:
     table.setStyle(TableStyle([
         ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#d0d7de")),
         ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#f6f8fa")),
-        ("BACKGROUND", (0, 11), (-1, 11), colors.HexColor("#e8f0fe")),
+        ("BACKGROUND", (0, 12), (-1, 12), colors.HexColor("#e8f0fe")),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
     ]))
     names = payload.get("approvers") or {}

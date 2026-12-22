@@ -17,6 +17,7 @@ const projectSchema = z.object({
   zip_code: z.string().max(20, 'ZIP code must be 20 characters or fewer').optional().or(z.literal('')),
   budget: z.coerce.number().min(0, 'Budget must be >= 0').optional().or(z.literal('')),
   status: z.enum(['planning', 'active', 'on_hold', 'completed', 'cancelled']),
+  business_entity: z.string().refine((v) => v === 'bluonx' || v === 'capstone', 'Choose Blu OnX or Capstone'),
   start_date: z.string().optional(),
   estimated_end_date: z.string().optional(),
 }).refine(
@@ -53,6 +54,7 @@ export function ProjectForm({ isOpen, onClose, project, onSubmit, isLoading = fa
       zip_code: project?.zip_code ?? '',
       budget: project?.budget ?? ('' as unknown as number),
       status: project?.status ?? 'planning',
+      business_entity: project?.business_entity ?? '',
       start_date: project?.start_date ?? '',
       estimated_end_date: project?.estimated_end_date ?? '',
     },
@@ -63,6 +65,7 @@ export function ProjectForm({ isOpen, onClose, project, onSubmit, isLoading = fa
     const cleanedData: Record<string, unknown> = {
       name: values.name,
       status: values.status,
+      business_entity: values.business_entity,
       description: values.description || undefined,
       address: values.address || undefined,
       city: values.city || undefined,
@@ -114,6 +117,17 @@ export function ProjectForm({ isOpen, onClose, project, onSubmit, isLoading = fa
           <div className="grid grid-cols-1 gap-4">
             <FormField label="Project Name" required error={errors.name?.message}>
               <TextInput {...register('name')} error={errors.name?.message} />
+            </FormField>
+            <FormField label="Business entity" required error={errors.business_entity?.message}
+              hint="Blu OnX for land / horizontal work, Capstone for vertical. Used for the owner dashboard, POs and exports.">
+              <Select
+                {...register('business_entity')}
+                options={[
+                  { value: '', label: 'Choose…' },
+                  { value: 'bluonx', label: 'Blu OnX' },
+                  { value: 'capstone', label: 'Capstone' },
+                ]}
+              />
             </FormField>
             <FormField label="Description" error={errors.description?.message}>
               <textarea

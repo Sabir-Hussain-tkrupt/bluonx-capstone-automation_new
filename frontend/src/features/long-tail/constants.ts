@@ -26,8 +26,12 @@ export const STEP_LABEL: Record<string, string> = {
 export const escrowStatusLabel = (status: string, beneficiary: string) =>
   beneficiary === 'hoa' && status === 'signed_off' ? 'HOA sign-off' : ESCROW_STATUS[status].label;
 
-export const stepLabel = (step: string, beneficiary: string) =>
-  beneficiary === 'hoa' && step === 'signed_off' ? 'Record HOA sign-off' : STEP_LABEL[step];
+export const stepLabel = (step: string, beneficiary: string) => {
+  if (beneficiary !== 'hoa') return STEP_LABEL[step];
+  if (step === 'signed_off') return 'Record HOA sign-off';
+  if (step === 'cancelled') return 'Cancel';
+  return STEP_LABEL[step];
+};
 
 /** Steps the field manager records; the rest are the project manager's. */
 export const FIELD_STEPS = new Set(['works_built', 'inspection', 'corrections', 'signed_off']);

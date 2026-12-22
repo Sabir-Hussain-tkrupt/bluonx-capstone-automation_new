@@ -43,7 +43,7 @@ def _http(exc: FinancialError) -> HTTPException:
 
 async def _changed(db: Client, project_id, email_service: EmailService) -> None:
     """Long-tail lines move contingency: re-check the guardrails."""
-    await financial_health_service.after_change(db, project_id, email_service)
+    await financial_health_service.after_change_background(db, project_id, email_service)
 
 
 # ── View ────────────────────────────────────────────────────────────────────
@@ -256,7 +256,7 @@ async def set_sold_portion(
     try:
         n = await run_in_threadpool(lambda: svc.set_sold_portion(
             db, project_id=str(project_id), percent=payload.percent, from_year=payload.from_year,
-            actor_id=user["user_id"]))
+            actor_id=user["user_id"], parcel_acres=payload.parcel_acres, sold_acres=payload.sold_acres))
     except FinancialError as exc:
         raise _http(exc) from exc
     await _changed(db, project_id, email_service)

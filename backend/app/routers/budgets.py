@@ -17,7 +17,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from supabase import Client
 
-from app.core.auth import get_current_active_user, require_admin
+from app.core.auth import get_current_active_user, require_admin, require_roles
 from app.core.supabase_client import get_supabase
 from app.models.budgets import (
     BudgetCreate,
@@ -25,10 +25,12 @@ from app.models.budgets import (
     BudgetLineUpdate,
     LandClosingCreate,
     LandClosingUpdate,
+    LandCriticalDateCreate,
+    LandCriticalDateUpdate,
     ReorderRequest,
     SyncAwardsResult,
 )
-from app.services import budget_award_sync, budget_import_export, budget_service, financial_health_service
+from app.services import budget_award_sync, budget_import_export, budget_service, financial_health_service, land_service
 from app.services.financial_errors import FinancialError
 
 router = APIRouter()
@@ -78,7 +80,7 @@ async def baseline_budget(
         )
     except FinancialError as exc:
         raise _http(exc) from exc
-    await financial_health_service.after_change(db, project_id)
+    await financial_health_service.after_change_background(db, project_id)
     return {
         "budget_status": project.get("budget_status"),
         "approved_budget_total": project.get("approved_budget_total"),
@@ -115,7 +117,7 @@ async def sync_awards(
     except FinancialError as exc:
         raise _http(exc) from exc
     result = await run_in_threadpool(budget_award_sync.sync_project, db, str(project_id), user["user_id"])
-    await financial_health_service.after_change(db, project_id)
+    await financial_health_service.after_change_background(db, project_id)
     return result
 
 
@@ -137,7 +139,7 @@ async def add_line(
         )
     except FinancialError as exc:
         raise _http(exc) from exc
-    await financial_health_service.after_change(db, project_id)
+    await financial_health_service.after_change_background(db, project_id)
     return line
 
 
@@ -174,7 +176,7 @@ async def update_line(
     except FinancialError as exc:
         raise _http(exc) from exc
     # New dates or terms re-spread the line's cash over the open months.
-    await financial_health_service.after_change(db, line.get("project_id"))
+    await financial_health_service.after_change_background(db, line.get("project_id"))
     return line
 
 
@@ -190,7 +192,7 @@ async def remove_line(
         await run_in_threadpool(budget_service.remove_line, db, line_id=str(line_id), actor_id=user["user_id"])
     except FinancialError as exc:
         raise _http(exc) from exc
-    await financial_health_service.after_change(db, line.get("project_id"))
+    await financial_health_service.after_change_background(db, line.get("project_id"))
 
 
 # ── Land closings ───────────────────────────────────────────────────────────
@@ -210,7 +212,7 @@ async def add_closing(
         )
     except FinancialError as exc:
         raise _http(exc) from exc
-    await financial_health_service.after_change(db, closing.get("project_id"))
+    await financial_health_service.after_change_background(db, closing.get("project_id"))
     return closing
 
 
@@ -228,8 +230,65 @@ async def update_closing(
         )
     except FinancialError as exc:
         raise _http(exc) from exc
-    await financial_health_service.after_change(db, closing.get("project_id"))
+    await financial_health_service.after_change_background(db, closing.get("project_id"))
     return closing
+
+
+# ── Land critical dates (v1.1 · Task 2.3) ───────────────────────────────────
+
+
+@router.get("/projects/{project_id}/land-dates")
+async def list_land_dates(
+    project_id: UUID,
+    user: dict = Depends(get_current_active_user),
+    db: Client = Depends(get_supabase),
+):
+    """Due diligence end, earnest money non-refundable, extension deadlines, closings."""
+    return await run_in_threadpool(land_service.list_dates, db, str(project_id))
+
+
+@router.post("/budget-lines/{line_id}/land-dates", status_code=status.HTTP_201_CREATED)
+async def add_land_date(
+    line_id: UUID,
+    payload: LandCriticalDateCreate,
+    user: dict = Depends(require_roles("project_manager")),
+    db: Client = Depends(get_supabase),
+):
+    """Add a critical date to a land line (project manager or admin)."""
+    try:
+        return await run_in_threadpool(
+            lambda: land_service.add_date(db, line_id=str(line_id), payload=payload, actor_id=user["user_id"])
+        )
+    except FinancialError as exc:
+        raise _http(exc) from exc
+
+
+@router.patch("/land-dates/{date_id}")
+async def update_land_date(
+    date_id: UUID,
+    payload: LandCriticalDateUpdate,
+    user: dict = Depends(require_roles("project_manager")),
+    db: Client = Depends(get_supabase),
+):
+    """Edit a land date, or mark it done (stops its reminders)."""
+    try:
+        return await run_in_threadpool(
+            lambda: land_service.update_date(db, date_id=str(date_id), payload=payload, actor_id=user["user_id"])
+        )
+    except FinancialError as exc:
+        raise _http(exc) from exc
+
+
+@router.delete("/land-dates/{date_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_land_date(
+    date_id: UUID,
+    user: dict = Depends(require_roles("project_manager")),
+    db: Client = Depends(get_supabase),
+):
+    try:
+        await run_in_threadpool(lambda: land_service.delete_date(db, date_id=str(date_id)))
+    except FinancialError as exc:
+        raise _http(exc) from exc
 
 
 # ── Import / export (Task 2.8) ──────────────────────────────────────────────

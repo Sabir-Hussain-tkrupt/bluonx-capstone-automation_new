@@ -110,6 +110,8 @@ export async function reorderBudgetLines(projectId: string, lineIds: string[]) {
 }
 
 export interface ClosingInput {
+  actual_closing_cost?: string | null;
+  settlement_reference?: string | null;
   acres?: string | null;
   amount?: string;
   planned_closing_date?: string;

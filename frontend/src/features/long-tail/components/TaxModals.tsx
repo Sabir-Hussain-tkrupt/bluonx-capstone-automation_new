@@ -130,20 +130,47 @@ export function TaxEditModal({ tax, onClose }: { tax: PropertyTax; onClose: () =
 /** As lots / homes sell: reduce open tax instalments. */
 export function SoldPortionModal({ projectId, onClose }: { projectId: string; onClose: () => void }) {
   const { save, busy } = useSave(onClose, 'Sold portion applied to the open instalments.');
+  const [by, setBy] = useState<'percent' | 'acres'>('percent');
   const [percent, setPercent] = useState('');
+  const [parcel, setParcel] = useState('');
+  const [sold, setSold] = useState('');
   const [fromYear, setFromYear] = useState(String(new Date().getFullYear()));
   const [error, setError] = useState<string>();
+  const acres = (v: string) => (/^\d+(\.\d{1,4})?$/.test(v.trim()) ? Number(v) : null);
+  const preview = by === 'acres' && acres(parcel) && acres(sold) != null ? ((acres(sold)! / acres(parcel)!) * 100).toFixed(2) : null;
   const submit = () => {
+    const year = Number(fromYear) || null;
+    if (by === 'acres') {
+      const p = acres(parcel);
+      const s = acres(sold);
+      if (!p || s == null || s > p) return setError('Enter the parcel acres and the acres sold (not more than the parcel).');
+      return save('post', API_ENDPOINTS.PROJECT_TAX_SOLD_PORTION(projectId), { parcel_acres: parcel.trim(), sold_acres: sold.trim(), from_year: year });
+    }
     const p = parsePercentInput(percent);
     if (p == null) return setError('Enter a % from 0 to 100.');
-    save('post', API_ENDPOINTS.PROJECT_TAX_SOLD_PORTION(projectId), { percent: p, from_year: Number(fromYear) || null });
+    save('post', API_ENDPOINTS.PROJECT_TAX_SOLD_PORTION(projectId), { percent: p, from_year: year });
   };
   return (
     <Modal isOpen onClose={() => !busy && onClose()} title="Sold portion" size="sm" footer={<Footer onClose={onClose} onSave={submit} busy={busy} />}>
       <div className="space-y-4">
-        <FormField label="Share of the land sold (%)" htmlFor="sp-p" required error={error}>
-          <TextInput id="sp-p" inputMode="decimal" value={percent} onChange={(e) => setPercent(e.target.value)} />
+        <FormField label="Enter the share sold as" htmlFor="sp-by">
+          <Select id="sp-by" value={by} onChange={(e) => setBy(e.target.value as 'percent' | 'acres')}
+            options={[{ value: 'percent', label: 'A % of the land' }, { value: 'acres', label: 'Acres sold' }]} />
         </FormField>
+        {by === 'percent' ? (
+          <FormField label="Share of the land sold (%)" htmlFor="sp-p" required error={error}>
+            <TextInput id="sp-p" inputMode="decimal" value={percent} onChange={(e) => setPercent(e.target.value)} />
+          </FormField>
+        ) : (
+          <>
+            <FormField label="Parcel acres" htmlFor="sp-pa" required error={error}>
+              <TextInput id="sp-pa" inputMode="decimal" value={parcel} onChange={(e) => setParcel(e.target.value)} />
+            </FormField>
+            <FormField label="Acres sold" htmlFor="sp-sa" required hint={preview ? `= ${preview}% of the land` : undefined}>
+              <TextInput id="sp-sa" inputMode="decimal" value={sold} onChange={(e) => setSold(e.target.value)} />
+            </FormField>
+          </>
+        )}
         <FormField label="From tax year" htmlFor="sp-y" hint="Open instalments without a bill from this year on.">
           <TextInput id="sp-y" inputMode="numeric" value={fromYear} onChange={(e) => setFromYear(e.target.value)} />
         </FormField>

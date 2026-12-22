@@ -11829,6 +11829,1500 @@ VALUES ('schema_version', '"4.11.0 (20261208_financial_phaseB_vendor_progress)"'
         'Last financial migration applied to this database. Written by the migration itself.')
 ON CONFLICT (setting_key) DO UPDATE SET value = EXCLUDED.value;
 
+
+
+
+
+
+-- ############################################################################
+--
+--  SECTION 21: PLAN v1.1 CLIENT FEEDBACK, PHASES 1-9 (v4.12)
+--
+--  Source of truth for EXISTING databases: the idempotent migration
+--    database/migrations/20261221_financial_v1_1_feedback/001_v1_1_feedback.sql
+--  There the edited functions are patched in place; here they are repeated
+--  in full with the same edits (the last definition wins).
+--
+-- ############################################################################
+
+
+
+-- ============================================================================
+-- SECTION A: SETTINGS (3.4, 3.10, 4.5)
+-- ============================================================================
+INSERT INTO public.financial_settings (setting_key, value, description) VALUES
+  ('alert_tolerance_points', '5'::jsonb,
+   'Contingency health alert (Task 5.2): raised only when contingency left % is below work left % by MORE than this many points.'),
+  ('status_watch_points', '0'::jsonb,
+   'Owner dashboard (Task 9.2): Watch when contingency left % is below work left % by more than this many points.'),
+  ('status_at_risk_points', '5'::jsonb,
+   'Owner dashboard (Task 9.2): At risk when contingency left % is below work left % by more than this many points (or below the long-tail reserve, near zero, negative).'),
+  ('checkpoint_escalation_emails', '[]'::jsonb,
+   'Bidding checkpoint far below target (Task 3.4): who is emailed. Empty = every executive, plus the finance emails.'),
+  ('land_reminder_days', '[30, 7, 1]'::jsonb,
+   'Land critical dates (Task 2.3): days before each date that the project manager and the land team are reminded.')
+ON CONFLICT (setting_key) DO NOTHING;
+
+UPDATE public.financial_settings
+   SET description = 'Who gets the weekly owner summary email (Task 9.6). Edited by admins on the settings screen.'
+ WHERE setting_key = 'owner_summary_emails';
+
+
+-- ============================================================================
+-- SECTION B: LAND (3.2, 4.5)
+-- ============================================================================
+ALTER TABLE public.land_closings ADD COLUMN IF NOT EXISTS actual_closing_cost       DECIMAL(15,2);
+ALTER TABLE public.land_closings ADD COLUMN IF NOT EXISTS settlement_reference      VARCHAR(255);
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_land_closings_actual_cost') THEN
+    ALTER TABLE public.land_closings ADD CONSTRAINT chk_land_closings_actual_cost
+      CHECK (actual_closing_cost IS NULL OR actual_closing_cost >= 0);
+  END IF;
+END $$;
+COMMENT ON COLUMN public.land_closings.actual_closing_cost  IS 'Actual closing costs from the settlement statement (Task 1.2 / 2.3).';
+COMMENT ON COLUMN public.land_closings.settlement_reference IS 'Settlement statement reference (file / escrow number).';
+
+CREATE TABLE IF NOT EXISTS public.land_critical_dates (
+  id               UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id       UUID          NOT NULL REFERENCES public.projects(id) ON DELETE RESTRICT,
+  budget_line_id   UUID          NOT NULL REFERENCES public.budget_lines(id) ON DELETE RESTRICT,
+  kind             VARCHAR(30)   NOT NULL CHECK (kind IN ('due_diligence_end', 'earnest_money_nonrefundable',
+                                                           'extension_deadline', 'closing', 'other')),
+  label            VARCHAR(255),
+  due_date         DATE          NOT NULL,
+  amount           DECIMAL(15,2) CHECK (amount IS NULL OR amount >= 0),
+  notes            TEXT,
+  completed_at     TIMESTAMPTZ,
+  completed_by     UUID          REFERENCES public.users(id) ON DELETE SET NULL,
+  last_reminder_days INTEGER,
+  last_reminded_at TIMESTAMPTZ,
+  created_by       UUID          REFERENCES public.users(id) ON DELETE SET NULL,
+  created_at       TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+  updated_at       TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+  deleted_at       TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_land_critical_dates_due
+  ON public.land_critical_dates (due_date) WHERE deleted_at IS NULL AND completed_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_land_critical_dates_line ON public.land_critical_dates (budget_line_id);
+COMMENT ON TABLE public.land_critical_dates IS
+  'Land contract critical dates (Task 2.3 / feedback 4.5): due diligence end, earnest money non-refundable, extension deadlines, closings. Reminders go to the project manager and the land team before each date.';
+
+DROP TRIGGER IF EXISTS trg_land_critical_dates_updated_at ON public.land_critical_dates;
+CREATE TRIGGER trg_land_critical_dates_updated_at BEFORE UPDATE ON public.land_critical_dates
+  FOR EACH ROW EXECUTE FUNCTION public.fn_set_updated_at();
+
+ALTER TABLE public.land_critical_dates ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.land_critical_dates FROM anon;
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.land_critical_dates FROM authenticated;
+GRANT SELECT ON TABLE public.land_critical_dates TO authenticated;
+GRANT ALL ON TABLE public.land_critical_dates TO service_role;
+DROP POLICY IF EXISTS land_critical_dates_select_authenticated ON public.land_critical_dates;
+CREATE POLICY land_critical_dates_select_authenticated ON public.land_critical_dates
+  FOR SELECT TO authenticated USING ((SELECT private.is_active_user()));
+
+-- Land disbursements on payment approvals.
+ALTER TABLE public.payment_approvals ADD COLUMN IF NOT EXISTS land_disbursement_type VARCHAR(30);
+ALTER TABLE public.payment_approvals ADD COLUMN IF NOT EXISTS payee_name             VARCHAR(255);
+ALTER TABLE public.payment_approvals ADD COLUMN IF NOT EXISTS land_closing_id        UUID REFERENCES public.land_closings(id) ON DELETE RESTRICT;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_payment_approvals_land_type') THEN
+    ALTER TABLE public.payment_approvals ADD CONSTRAINT chk_payment_approvals_land_type
+      CHECK (land_disbursement_type IS NULL OR land_disbursement_type IN
+             ('earnest_money', 'extension_payment', 'closing_funds', 'closing_costs'));
+  END IF;
+END $$;
+COMMENT ON COLUMN public.payment_approvals.land_disbursement_type IS
+  'Set for a land disbursement (Task 2.3 / 6.1): two internal approvals, the second always an executive.';
+
+
+-- ============================================================================
+-- SECTION C: PROPERTY TAX SOLD PORTION IN ACRES (4.7)
+-- ============================================================================
+ALTER TABLE public.property_taxes ADD COLUMN IF NOT EXISTS parcel_acres DECIMAL(12,4);
+ALTER TABLE public.property_taxes ADD COLUMN IF NOT EXISTS sold_acres   DECIMAL(12,4);
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_property_taxes_acres') THEN
+    ALTER TABLE public.property_taxes ADD CONSTRAINT chk_property_taxes_acres
+      CHECK ((parcel_acres IS NULL OR parcel_acres > 0) AND (sold_acres IS NULL OR sold_acres >= 0)
+             AND (parcel_acres IS NULL OR sold_acres IS NULL OR sold_acres <= parcel_acres));
+  END IF;
+END $$;
+COMMENT ON COLUMN public.property_taxes.sold_acres IS 'Acres already sold of parcel_acres. When both are set, sold_portion_percent is worked out from them.';
+
+
+-- ============================================================================
+-- SECTION D: REIMBURSEMENTS AS CASH IN (4.8)
+-- ============================================================================
+DO $$
+DECLARE
+  r RECORD;
+BEGIN
+  FOR r IN
+    SELECT conrelid::regclass::text AS tbl, conname FROM pg_constraint
+     WHERE conrelid IN ('public.company_cash_items'::regclass, 'public.cash_flow_entries'::regclass)
+       AND contype = 'c'
+       AND (pg_get_constraintdef(oid) ILIKE '%cash_bucket%' OR pg_get_constraintdef(oid) ILIKE '%item_type%')
+       AND conname NOT IN ('chk_cci_item_type_v11', 'chk_cci_bucket_v11', 'chk_cfe_bucket_v11')
+  LOOP
+    EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I', r.tbl, r.conname);
+  END LOOP;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_cci_item_type_v11') THEN
+    ALTER TABLE public.company_cash_items ADD CONSTRAINT chk_cci_item_type_v11
+      CHECK (item_type IN ('overhead', 'deposit', 'closing', 'vertical_construction', 'reimbursement', 'other'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_cci_bucket_v11') THEN
+    ALTER TABLE public.company_cash_items ADD CONSTRAINT chk_cci_bucket_v11
+      CHECK (cash_bucket IN ('land', 'vertical_construction', 'overhead', 'deposits', 'closings', 'reimbursements'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_cfe_bucket_v11') THEN
+    ALTER TABLE public.cash_flow_entries ADD CONSTRAINT chk_cfe_bucket_v11
+      CHECK (cash_bucket IN ('land', 'vertical_construction', 'overhead', 'deposits', 'closings', 'reimbursements'));
+  END IF;
+END $$;
+
+
+-- ============================================================================
+-- SECTION E: EMAIL TYPE (4.5)
+-- ============================================================================
+DO $$
+DECLARE
+  v_def  TEXT;
+  v_list TEXT;
+BEGIN
+  SELECT pg_get_constraintdef(oid) INTO v_def FROM pg_constraint WHERE conname = 'chk_email_log_email_type';
+  IF v_def IS NOT NULL AND v_def NOT LIKE '%land_critical_date_reminder%' THEN
+    SELECT string_agg(quote_literal(x), ', ' ORDER BY x) INTO v_list FROM (
+      SELECT DISTINCT unnest(regexp_matches(v_def, '''([a-z_]+)''', 'g')) AS x
+      UNION SELECT 'land_critical_date_reminder'
+      UNION SELECT DISTINCT email_type FROM public.email_log) s;
+    ALTER TABLE public.email_log DROP CONSTRAINT chk_email_log_email_type;
+    EXECUTE format('ALTER TABLE public.email_log ADD CONSTRAINT chk_email_log_email_type CHECK (email_type IN (%s)) NOT VALID', v_list);
+    ALTER TABLE public.email_log VALIDATE CONSTRAINT chk_email_log_email_type;
+  END IF;
+END $$;
+
+
+-- ============================================================================
+-- SECTION F: ON HOLD (3.3)
+-- ============================================================================
+-- Payments, approvals in progress and finance hand-offs carry on while on hold.
+DROP TRIGGER IF EXISTS trg_payment_approvals_block_on_hold_ins ON public.payment_approvals;
+DROP TRIGGER IF EXISTS trg_payment_approvals_block_on_hold_upd ON public.payment_approvals;
+DROP TRIGGER IF EXISTS trg_finance_handoffs_block_on_hold      ON public.finance_handoffs;
+
+CREATE OR REPLACE FUNCTION public.fn_block_on_hold_task()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+  v_status TEXT;
+BEGIN
+  -- FOR SHARE: waits for a hold that is being placed right now.
+  SELECT p.status INTO v_status FROM public.projects p
+   WHERE p.id = (SELECT t.project_id FROM public.tasks t WHERE t.id = NEW.task_id) FOR SHARE;
+  IF v_status = 'on_hold' THEN
+    RAISE EXCEPTION 'This project is on hold. New bid packages, awards and variances are blocked until the hold is lifted. Payments for completed work continue.'
+      USING ERRCODE = 'PT409';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE OR REPLACE FUNCTION private.fin_lock_project(
+  p_project_id       UUID,
+  p_require_baseline BOOLEAN,
+  p_block_on_hold    BOOLEAN
+)
+RETURNS public.projects
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+  v_project public.projects;
+BEGIN
+  SELECT * INTO v_project FROM public.projects WHERE id = p_project_id FOR UPDATE;
+  IF NOT FOUND OR v_project.deleted_at IS NOT NULL THEN
+    RAISE EXCEPTION 'Project % not found', p_project_id USING ERRCODE = 'PT404';
+  END IF;
+  IF p_require_baseline AND v_project.budget_status <> 'baselined' THEN
+    RAISE EXCEPTION 'Project % budget is not baselined yet (status %)', p_project_id, v_project.budget_status
+      USING ERRCODE = 'PT409';
+  END IF;
+  IF p_block_on_hold AND v_project.status = 'on_hold' THEN
+    RAISE EXCEPTION 'Project "%" is on hold; new bid packages, awards and variances are blocked until the hold is lifted.', v_project.name
+      USING ERRCODE = 'PT409';
+  END IF;
+  RETURN v_project;
+END;
+$$;
+CREATE OR REPLACE FUNCTION public.fn_request_payment(
+  p_line_id  UUID,
+  p_actor    UUID,
+  p_kind     TEXT,
+  p_percent  NUMERIC,
+  p_note     TEXT
+)
+RETURNS SETOF public.payment_approvals
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+  v_line      public.budget_lines;
+  v_contract  public.contracts;
+  v_variance  public.variance_lines;
+  v_total     NUMERIC;
+  v_used      NUMERIC;
+  v_gross     NUMERIC;
+  v_ret       NUMERIC := 0;
+  v_amount    NUMERIC;
+  v_vendor    UUID;
+  v_pa        public.payment_approvals;
+BEGIN
+  IF p_kind IS NULL OR p_kind NOT IN ('full', 'progress', 'retainage_release') THEN
+    RAISE EXCEPTION 'Choose a full payment, a progress payment or a retainage release.' USING ERRCODE = 'PT422';
+  END IF;
+  IF NOT private.fin_is_approver(p_actor) THEN
+    RAISE EXCEPTION 'Only a field manager, project manager, executive or admin can request a payment.' USING ERRCODE = 'PT403';
+  END IF;
+
+  SELECT * INTO v_line FROM public.budget_lines WHERE id = p_line_id;
+  IF NOT FOUND OR v_line.deleted_at IS NOT NULL THEN
+    RAISE EXCEPTION 'Budget line % not found', p_line_id USING ERRCODE = 'PT404';
+  END IF;
+  PERFORM private.fin_lock_project(v_line.project_id, FALSE, FALSE);
+  SELECT * INTO v_line FROM public.budget_lines WHERE id = p_line_id FOR UPDATE;
+
+  IF v_line.line_type = 'bid_activity' THEN
+    IF v_line.award_id IS NULL OR v_line.committed_amount <= 0 THEN
+      RAISE EXCEPTION 'This line has no award yet, so there is nothing to pay.' USING ERRCODE = 'PT422';
+    END IF;
+    v_total    := v_line.committed_amount;
+    v_contract := private.fin_line_contract(p_line_id);
+    v_ret      := COALESCE(v_contract.retainage_percent, 0);
+    SELECT vendor_id INTO v_vendor FROM public.awards WHERE id = v_line.award_id;
+  ELSIF v_line.line_type = 'variance' THEN
+    SELECT * INTO v_variance FROM public.variance_lines WHERE budget_line_id = p_line_id;
+    IF v_variance.status IS DISTINCT FROM 'pending_approval' THEN
+      RAISE EXCEPTION 'Only a variance waiting for approval can be sent for payment.' USING ERRCODE = 'PT422';
+    END IF;
+    IF p_kind <> 'full' THEN
+      RAISE EXCEPTION 'A variance is paid in full.' USING ERRCODE = 'PT422';
+    END IF;
+    v_total  := v_line.budget_amount;
+    v_vendor := v_variance.vendor_id;
+  ELSE
+    RAISE EXCEPTION 'Payments on % lines start from their invoices (Invoices tab).', replace(v_line.line_type, '_', ' ')
+      USING ERRCODE = 'PT422';
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM public.payment_approvals WHERE budget_line_id = p_line_id
+              AND status IN ('pending', 'field_approved', 'awaiting_manager', 'awaiting_executive')) THEN
+    RAISE EXCEPTION 'This line already has a payment waiting for approval.' USING ERRCODE = 'PT409';
+  END IF;
+
+  SELECT COALESCE(SUM(COALESCE(gross_amount, amount)), 0) INTO v_used FROM public.payment_approvals
+   WHERE budget_line_id = p_line_id AND status NOT IN ('rejected', 'cancelled') AND payment_kind <> 'retainage_release';
+
+  IF p_kind = 'retainage_release' THEN
+    IF v_used < v_total THEN
+      RAISE EXCEPTION 'Retainage is released once the whole line has been approved for payment.' USING ERRCODE = 'PT422';
+    END IF;
+    SELECT COALESCE(SUM(retainage_amount) FILTER (WHERE payment_kind <> 'retainage_release'), 0)
+           - COALESCE(SUM(amount) FILTER (WHERE payment_kind = 'retainage_release'), 0)
+      INTO v_amount FROM public.payment_approvals
+     WHERE budget_line_id = p_line_id AND status NOT IN ('rejected', 'cancelled');
+    IF v_amount <= 0 THEN
+      RAISE EXCEPTION 'No retainage is held on this line.' USING ERRCODE = 'PT422';
+    END IF;
+    v_gross := v_amount;
+    v_ret   := NULL;
+  ELSE
+    IF p_kind = 'full' THEN
+      v_gross := v_total - v_used;
+    ELSE
+      IF p_percent IS NULL OR p_percent <= 0 OR p_percent > 100 THEN
+        RAISE EXCEPTION 'Enter a progress %% above 0 and up to 100.' USING ERRCODE = 'PT422';
+      END IF;
+      v_gross := round(v_total * p_percent / 100, 2);
+    END IF;
+    IF v_gross <= 0 THEN
+      RAISE EXCEPTION 'This line is already fully approved for payment.' USING ERRCODE = 'PT422';
+    END IF;
+    IF v_gross > v_total - v_used THEN
+      RAISE EXCEPTION 'That is more than is left to pay on this line (%).', v_total - v_used USING ERRCODE = 'PT422';
+    END IF;
+    v_ret    := round(v_gross * v_ret / 100, 2);
+    v_amount := v_gross - v_ret;
+  END IF;
+
+  PERFORM set_config('bluonx.financial_write', 'on', TRUE);
+  INSERT INTO public.payment_approvals (
+    project_id, budget_line_id, vendor_id, amount, gross_amount, payment_kind, progress_percent,
+    retainage_amount, status, requested_by, comments
+  ) VALUES (
+    v_line.project_id, p_line_id, v_vendor, v_amount, v_gross, p_kind,
+    CASE WHEN p_kind = 'progress' THEN p_percent END, NULLIF(v_ret, 0), 'pending', p_actor,
+    NULLIF(btrim(COALESCE(p_note, '')), '')
+  ) RETURNING * INTO v_pa;
+  PERFORM private.fin_payment_event(v_pa, 'requested', p_actor, p_note);
+  PERFORM private.fin_rollup_line_approval(p_line_id);
+  PERFORM set_config('bluonx.financial_write', 'off', TRUE);
+  RETURN NEXT v_pa;
+END;
+$$;
+CREATE OR REPLACE FUNCTION public.fn_resubmit_payment(p_id UUID, p_actor UUID, p_note TEXT)
+RETURNS SETOF public.payment_approvals
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+  v_old public.payment_approvals;
+  v_new public.payment_approvals;
+BEGIN
+  SELECT * INTO v_old FROM public.payment_approvals WHERE id = p_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Payment approval not found' USING ERRCODE = 'PT404';
+  END IF;
+  PERFORM private.fin_lock_project(v_old.project_id, FALSE, FALSE);
+  SELECT * INTO v_old FROM public.payment_approvals WHERE id = p_id FOR UPDATE;
+  IF v_old.status <> 'rejected' THEN
+    RAISE EXCEPTION 'Only a rejected payment can be resubmitted.' USING ERRCODE = 'PT409';
+  END IF;
+  IF NOT private.fin_is_approver(p_actor) THEN
+    RAISE EXCEPTION 'Only a field manager, project manager, executive or admin can resubmit a payment.' USING ERRCODE = 'PT403';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.variance_lines WHERE budget_line_id = v_old.budget_line_id) THEN
+    RAISE EXCEPTION 'Edit the variance to resubmit it.' USING ERRCODE = 'PT422';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.payment_approvals WHERE budget_line_id = v_old.budget_line_id
+              AND status IN ('pending', 'field_approved', 'awaiting_manager', 'awaiting_executive')) THEN
+    RAISE EXCEPTION 'This line already has a payment waiting for approval.' USING ERRCODE = 'PT409';
+  END IF;
+
+  PERFORM set_config('bluonx.financial_write', 'on', TRUE);
+  INSERT INTO public.payment_approvals (
+    project_id, budget_line_id, internal_invoice_id, vendor_id, amount, gross_amount, payment_kind,
+    progress_percent, retainage_amount, status, requested_by, comments, resubmitted_from
+  ) VALUES (
+    v_old.project_id, v_old.budget_line_id, v_old.internal_invoice_id, v_old.vendor_id, v_old.amount,
+    v_old.gross_amount, v_old.payment_kind, v_old.progress_percent, v_old.retainage_amount, 'pending', p_actor,
+    COALESCE(NULLIF(btrim(COALESCE(p_note, '')), ''), v_old.comments), v_old.id
+  ) RETURNING * INTO v_new;
+  IF v_new.internal_invoice_id IS NOT NULL THEN
+    UPDATE public.internal_invoices SET status = 'in_approval' WHERE id = v_new.internal_invoice_id;
+  END IF;
+  PERFORM private.fin_payment_event(v_new, 'resubmitted', p_actor, p_note);
+  PERFORM private.fin_rollup_line_approval(v_new.budget_line_id);
+  PERFORM set_config('bluonx.financial_write', 'off', TRUE);
+  RETURN NEXT v_new;
+END;
+$$;
+CREATE OR REPLACE FUNCTION public.fn_approve_variance(
+  p_variance_id UUID,
+  p_actor       UUID,
+  p_note        TEXT DEFAULT NULL
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+  v_variance  public.variance_lines;
+  v_line      public.budget_lines;
+  v_pa        public.payment_approvals;
+  v_manager   BOOLEAN;
+  v_field     BOOLEAN;
+  v_limit     NUMERIC;
+  v_second    BOOLEAN;
+  v_routed    UUID;
+BEGIN
+  IF p_actor IS NULL THEN
+    RAISE EXCEPTION 'p_actor is required' USING ERRCODE = 'PT422';
+  END IF;
+  SELECT * INTO v_variance FROM public.variance_lines WHERE id = p_variance_id;
+  IF NOT FOUND OR v_variance.deleted_at IS NOT NULL THEN
+    RAISE EXCEPTION 'Variance % not found', p_variance_id USING ERRCODE = 'PT404';
+  END IF;
+
+  PERFORM private.fin_lock_project(v_variance.project_id, TRUE, FALSE);
+  SELECT * INTO v_variance FROM public.variance_lines WHERE id = p_variance_id FOR UPDATE;
+  SELECT * INTO v_line     FROM public.budget_lines   WHERE id = v_variance.budget_line_id FOR UPDATE;
+
+  IF v_variance.status <> 'pending_approval' THEN
+    RAISE EXCEPTION 'This variance is % and cannot be approved.', replace(v_variance.status, '_', ' ') USING ERRCODE = 'PT422';
+  END IF;
+  IF p_actor = v_variance.created_by THEN
+    RAISE EXCEPTION 'You created this variance, so a different person must approve it.' USING ERRCODE = 'PT403';
+  END IF;
+
+  v_manager := private.user_has_role(p_actor, 'project_manager') OR private.user_has_role(p_actor, 'executive')
+               OR private.user_has_role(p_actor, 'admin');
+  v_field   := private.user_has_role(p_actor, 'field_manager');
+
+  SELECT * INTO v_pa FROM public.payment_approvals
+   WHERE budget_line_id = v_line.id
+     AND status IN ('pending', 'field_approved', 'awaiting_manager', 'awaiting_executive')
+   ORDER BY created_at DESC LIMIT 1 FOR UPDATE;
+  v_second := COALESCE(v_pa.status = 'awaiting_manager', FALSE);
+
+  IF v_second THEN
+    IF p_actor = v_pa.field_approved_by THEN
+      RAISE EXCEPTION 'You gave the first approval, so a manager must give the second one.' USING ERRCODE = 'PT403';
+    END IF;
+    IF NOT v_manager AND p_actor IS DISTINCT FROM v_pa.routed_to_user_id THEN
+      RAISE EXCEPTION 'This amount is above the field manager limit and needs a manager''s approval.' USING ERRCODE = 'PT403';
+    END IF;
+  ELSIF NOT (v_manager OR v_field) THEN
+    RAISE EXCEPTION 'Only a field manager, project manager, executive or admin can approve a variance.' USING ERRCODE = 'PT403';
+  END IF;
+
+  -- Personal limit first; a field manager without one gets the default.
+  SELECT approval_limit INTO v_limit FROM public.users WHERE id = p_actor;
+  IF v_limit IS NULL AND NOT v_manager THEN
+    v_limit := COALESCE((SELECT (value #>> '{}')::numeric FROM public.financial_settings
+                          WHERE setting_key = 'default_field_approval_limit'), 5000);
+  END IF;
+
+  PERFORM set_config('bluonx.financial_write', 'on', TRUE);
+
+  IF v_pa.id IS NULL THEN
+    INSERT INTO public.payment_approvals (
+      project_id, budget_line_id, internal_invoice_id, vendor_id, amount, payment_kind, status, requested_by
+    ) VALUES (
+      v_variance.project_id, v_line.id,
+      (SELECT internal_invoice_id FROM public.payment_approvals
+        WHERE budget_line_id = v_line.id AND internal_invoice_id IS NOT NULL ORDER BY created_at DESC LIMIT 1),
+      v_variance.vendor_id, v_line.budget_amount, 'full', 'pending', v_variance.created_by
+    ) RETURNING * INTO v_pa;
+  END IF;
+
+  IF NOT v_second AND v_limit IS NOT NULL AND v_line.budget_amount > v_limit THEN
+    v_routed := private.fin_route_manager(p_actor, v_variance.project_id, ARRAY[p_actor, v_variance.created_by]);
+    UPDATE public.payment_approvals
+       SET status = 'awaiting_manager', field_approved_by = p_actor, field_approved_at = NOW(),
+           routed_to_user_id = v_routed, comments = COALESCE(p_note, comments)
+     WHERE id = v_pa.id RETURNING * INTO v_pa;
+    UPDATE public.budget_lines SET approval_state = 'field_approved', updated_by = p_actor WHERE id = v_line.id;
+    INSERT INTO public.variance_events (variance_id, project_id, event_type, amount_after, actor_user_id, note)
+    VALUES (p_variance_id, v_variance.project_id, 'routed_to_manager', v_line.budget_amount, p_actor, p_note);
+  ELSE
+    UPDATE public.payment_approvals
+       SET status                = 'approved',
+           vendor_id             = COALESCE(vendor_id, v_variance.vendor_id),
+           field_approved_by     = CASE WHEN v_second OR v_manager THEN field_approved_by ELSE p_actor END,
+           field_approved_at     = CASE WHEN v_second OR v_manager THEN field_approved_at ELSE NOW() END,
+           manager_approved_by   = CASE WHEN v_second OR v_manager THEN p_actor ELSE manager_approved_by END,
+           manager_approved_at   = CASE WHEN v_second OR v_manager THEN NOW() ELSE manager_approved_at END,
+           expected_payment_date = CURRENT_DATE + v_line.payment_terms_days,
+           comments              = COALESCE(p_note, comments)
+     WHERE id = v_pa.id RETURNING * INTO v_pa;
+    UPDATE public.variance_lines
+       SET status = 'approved', approved_by = p_actor, approved_at = NOW()
+     WHERE id = p_variance_id RETURNING * INTO v_variance;
+    UPDATE public.budget_lines
+       SET approval_state = CASE WHEN v_second OR v_manager THEN 'manager_approved' ELSE 'field_approved' END,
+           updated_by = p_actor
+     WHERE id = v_line.id;
+    INSERT INTO public.variance_events (variance_id, project_id, event_type, amount_after, actor_user_id, note)
+    VALUES (p_variance_id, v_variance.project_id, 'approved', v_line.budget_amount, p_actor, p_note);
+  END IF;
+
+  PERFORM set_config('bluonx.financial_write', 'off', TRUE);
+
+  RETURN jsonb_build_object(
+    'variance_id', p_variance_id, 'status', v_variance.status, 'payment_status', v_pa.status,
+    'payment_approval_id', v_pa.id, 'routed_to_user_id', v_pa.routed_to_user_id, 'limit', v_limit);
+END;
+$$;
+
+
+-- ============================================================================
+-- SECTION G: VARIANCES (3.5, 3.6)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION public.fn_reject_variance(
+  p_variance_id UUID,
+  p_actor       UUID,
+  p_reason      TEXT
+)
+RETURNS SETOF public.variance_lines
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+  v_variance public.variance_lines;
+  v_line     public.budget_lines;
+BEGIN
+  IF p_actor IS NULL THEN
+    RAISE EXCEPTION 'p_actor is required' USING ERRCODE = 'PT422';
+  END IF;
+  IF btrim(COALESCE(p_reason, '')) = '' THEN
+    RAISE EXCEPTION 'A rejection needs a reason' USING ERRCODE = 'PT422';
+  END IF;
+  SELECT * INTO v_variance FROM public.variance_lines WHERE id = p_variance_id;
+  IF NOT FOUND OR v_variance.deleted_at IS NOT NULL THEN
+    RAISE EXCEPTION 'Variance % not found', p_variance_id USING ERRCODE = 'PT404';
+  END IF;
+
+  PERFORM private.fin_lock_project(v_variance.project_id, TRUE, FALSE);
+  SELECT * INTO v_variance FROM public.variance_lines WHERE id = p_variance_id FOR UPDATE;
+  SELECT * INTO v_line     FROM public.budget_lines   WHERE id = v_variance.budget_line_id FOR UPDATE;
+
+  IF v_variance.status <> 'pending_approval' THEN
+    RAISE EXCEPTION 'This variance is % and cannot be rejected.', replace(v_variance.status, '_', ' ') USING ERRCODE = 'PT422';
+  END IF;
+  IF p_actor = v_variance.created_by THEN
+    RAISE EXCEPTION 'You created this variance: edit or cancel it instead of rejecting it.' USING ERRCODE = 'PT403';
+  END IF;
+  IF NOT (private.user_has_role(p_actor, 'field_manager') OR private.user_has_role(p_actor, 'project_manager')
+          OR private.user_has_role(p_actor, 'executive') OR private.user_has_role(p_actor, 'admin')
+          OR EXISTS (SELECT 1 FROM public.payment_approvals
+                      WHERE budget_line_id = v_line.id AND status = 'awaiting_manager' AND routed_to_user_id = p_actor)) THEN
+    RAISE EXCEPTION 'Only a field manager, project manager, executive or admin can reject a variance.' USING ERRCODE = 'PT403';
+  END IF;
+
+  PERFORM set_config('bluonx.financial_write', 'on', TRUE);
+
+  UPDATE public.payment_approvals
+     SET status = 'rejected', rejected_by = p_actor, rejected_at = NOW(), rejection_reason = btrim(p_reason)
+   WHERE budget_line_id = v_line.id AND status IN ('pending', 'field_approved', 'awaiting_manager', 'awaiting_executive');
+  -- v1.1: a rejected variance is final. Its full amount goes back to contingency
+  -- (ledger row) and its line is retired, the same as a cancel.
+  UPDATE public.budget_lines
+     SET approval_state = 'rejected', budget_amount = 0, deleted_at = NOW(), updated_by = p_actor
+   WHERE id = v_line.id;
+  UPDATE public.variance_lines
+     SET status = 'rejected', rejected_by = p_actor, rejected_at = NOW(), rejection_reason = btrim(p_reason)
+   WHERE id = p_variance_id RETURNING * INTO v_variance;
+  IF v_line.budget_amount <> 0 THEN
+    PERFORM private.fin_move_contingency(
+      v_variance.project_id, v_line.budget_amount, 'variance_cancelled', p_actor,
+      'Variance rejected: ' || btrim(p_reason), v_line.id, p_variance_id, NULL, NULL);
+  END IF;
+  INSERT INTO public.variance_events (variance_id, project_id, event_type, amount_before, amount_after, actor_user_id, note)
+  VALUES (p_variance_id, v_variance.project_id, 'rejected', v_line.budget_amount, 0, p_actor, btrim(p_reason));
+
+  PERFORM set_config('bluonx.financial_write', 'off', TRUE);
+  RETURN NEXT v_variance;
+END;
+$$;
+
+-- A rejected variance can no longer be edited and resubmitted: raise a new one.
+CREATE OR REPLACE FUNCTION public.fn_adjust_variance(
+  p_variance_id UUID,
+  p_new_amount  NUMERIC,
+  p_actor       UUID,
+  p_reason      TEXT DEFAULT NULL
+)
+RETURNS SETOF public.variance_lines
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+  v_variance  public.variance_lines;
+  v_line      public.budget_lines;
+  v_delta     NUMERIC;
+BEGIN
+  IF p_new_amount IS NULL OR p_new_amount < 0 THEN
+    RAISE EXCEPTION 'New variance amount must be zero (cancel) or more (got %)', p_new_amount USING ERRCODE = 'PT422';
+  END IF;
+  IF p_actor IS NULL THEN
+    RAISE EXCEPTION 'p_actor is required' USING ERRCODE = 'PT422';
+  END IF;
+
+  SELECT * INTO v_variance FROM public.variance_lines WHERE id = p_variance_id;
+  IF NOT FOUND OR v_variance.deleted_at IS NOT NULL THEN
+    RAISE EXCEPTION 'Variance % not found', p_variance_id USING ERRCODE = 'PT404';
+  END IF;
+
+  -- Adjustments may be needed on a held project to free contingency, so no hold block.
+  PERFORM private.fin_lock_project(v_variance.project_id, TRUE, FALSE);
+  SELECT * INTO v_variance FROM public.variance_lines WHERE id = p_variance_id FOR UPDATE;
+  SELECT * INTO v_line     FROM public.budget_lines   WHERE id = v_variance.budget_line_id FOR UPDATE;
+
+  IF v_variance.status NOT IN ('draft', 'pending_approval') THEN
+    RAISE EXCEPTION 'This variance is % and can no longer be changed. Create a new variance instead.', v_variance.status
+      USING ERRCODE = 'PT422';
+  END IF;
+
+  v_delta := p_new_amount - v_line.budget_amount;
+
+  -- An invoice overage is the invoice's own amount: it cannot drift from it.
+  IF v_delta <> 0 AND EXISTS (SELECT 1 FROM public.payment_approvals
+                               WHERE budget_line_id = v_line.id AND internal_invoice_id IS NOT NULL) THEN
+    RAISE EXCEPTION 'This variance comes from an invoice, so its amount cannot be changed or cancelled here.'
+      USING ERRCODE = 'PT422';
+  END IF;
+
+  PERFORM set_config('bluonx.financial_write', 'on', TRUE);
+
+  -- A changed amount restarts the approval: earlier sign-offs were for the old one.
+  IF v_delta <> 0 THEN
+    UPDATE public.payment_approvals SET status = 'cancelled'
+     WHERE budget_line_id = v_line.id AND status IN ('pending', 'field_approved', 'awaiting_manager', 'awaiting_executive');
+    UPDATE public.budget_lines SET approval_state = 'not_requested'
+     WHERE id = v_line.id AND approval_state <> 'not_requested';
+  END IF;
+
+  IF p_new_amount = 0 THEN
+    -- Cancel: return the full amount, retire the line.
+    UPDATE public.budget_lines
+       SET budget_amount = 0, deleted_at = NOW(), updated_by = p_actor
+     WHERE id = v_line.id;
+
+    UPDATE public.variance_lines SET status = 'cancelled'
+     WHERE id = p_variance_id RETURNING * INTO v_variance;
+
+    IF v_delta <> 0 THEN
+      PERFORM private.fin_move_contingency(
+        v_variance.project_id, -v_delta, 'variance_cancelled', p_actor,
+        COALESCE(p_reason, 'Variance cancelled'), v_line.id, p_variance_id, NULL, NULL);
+    END IF;
+    INSERT INTO public.variance_events (variance_id, project_id, event_type, amount_before, amount_after, actor_user_id, note)
+    VALUES (p_variance_id, v_variance.project_id, 'cancelled', v_line.budget_amount, 0, p_actor, p_reason);
+  ELSIF v_delta <> 0 THEN
+    UPDATE public.budget_lines
+       SET budget_amount = p_new_amount, updated_by = p_actor
+     WHERE id = v_line.id;
+
+    PERFORM private.fin_move_contingency(
+      v_variance.project_id, -v_delta, 'variance_adjusted', p_actor,
+      COALESCE(p_reason, format('Variance adjusted %s → %s', v_line.budget_amount, p_new_amount)),
+      v_line.id, p_variance_id, NULL, NULL);
+    INSERT INTO public.variance_events (variance_id, project_id, event_type, amount_before, amount_after, actor_user_id, note)
+    VALUES (p_variance_id, v_variance.project_id, 'amount_changed', v_line.budget_amount, p_new_amount, p_actor, p_reason);
+
+    SELECT * INTO v_variance FROM public.variance_lines WHERE id = p_variance_id;
+  END IF;
+
+  PERFORM set_config('bluonx.financial_write', 'off', TRUE);
+
+  RETURN NEXT v_variance;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.fn_categorise_internal_invoice(
+  p_invoice_id UUID,
+  p_line_id    UUID,
+  p_actor      UUID
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+  v_inv        public.internal_invoices;
+  v_line       public.budget_lines;
+  v_project    public.projects;
+  v_other      NUMERIC;
+  v_allowance  NUMERIC;
+  v_overage    NUMERIC := 0;
+  v_in_amount  NUMERIC;
+  v_var_line   public.budget_lines;
+  v_variance   public.variance_lines;
+  v_approvals  JSONB := '[]'::jsonb;
+  v_pa_id      UUID;
+  v_label      TEXT;
+BEGIN
+  IF p_actor IS NULL THEN
+    RAISE EXCEPTION 'p_actor is required' USING ERRCODE = 'PT422';
+  END IF;
+
+  SELECT * INTO v_inv FROM public.internal_invoices WHERE id = p_invoice_id;
+  IF NOT FOUND OR v_inv.deleted_at IS NOT NULL THEN
+    RAISE EXCEPTION 'Invoice % not found', p_invoice_id USING ERRCODE = 'PT404';
+  END IF;
+
+  v_project := private.fin_lock_project(v_inv.project_id, FALSE, TRUE);
+  SELECT * INTO v_inv FROM public.internal_invoices WHERE id = p_invoice_id FOR UPDATE;
+
+  IF v_inv.status NOT IN ('received', 'categorised') THEN
+    RAISE EXCEPTION 'Invoice is already % and cannot be re-categorised', v_inv.status USING ERRCODE = 'PT409';
+  END IF;
+  IF v_inv.amount <= 0 THEN
+    RAISE EXCEPTION 'Invoice amount must be greater than zero' USING ERRCODE = 'PT422';
+  END IF;
+  IF v_project.budget_status = 'none' THEN
+    RAISE EXCEPTION 'The project has no budget yet' USING ERRCODE = 'PT409';
+  END IF;
+
+  SELECT * INTO v_line FROM public.budget_lines WHERE id = p_line_id FOR UPDATE;
+  IF NOT FOUND OR v_line.deleted_at IS NOT NULL OR v_line.project_id <> v_inv.project_id THEN
+    RAISE EXCEPTION 'Budget line % not found on this project', p_line_id USING ERRCODE = 'PT404';
+  END IF;
+  IF v_line.line_type <> 'internal_tm' THEN
+    RAISE EXCEPTION 'Invoices are categorised to internal T&M lines only (line "%" is %)', v_line.name, v_line.line_type
+      USING ERRCODE = 'PT422';
+  END IF;
+
+  SELECT COALESCE(SUM(amount), 0) INTO v_other FROM public.internal_invoices
+   WHERE budget_line_id = p_line_id AND id <> p_invoice_id AND deleted_at IS NULL
+     AND status NOT IN ('received', 'rejected', 'cancelled');
+
+  v_allowance := GREATEST(v_line.budget_amount - v_other, 0);
+  v_overage   := GREATEST(v_inv.amount - v_allowance, 0);
+  v_in_amount := v_inv.amount - v_overage;
+  v_label     := COALESCE(NULLIF(btrim(v_inv.invoice_number), ''), v_inv.payee_name, 'invoice');
+
+  PERFORM set_config('bluonx.financial_write', 'on', TRUE);
+
+  -- Overage on a baselined budget → variance funded from contingency.
+  IF v_overage > 0 AND v_project.budget_status = 'baselined' THEN
+    INSERT INTO public.budget_lines (
+      project_id, parent_line_id, line_type, name, description, section_name, sort_order,
+      budget_amount, anticipated_start_date, anticipated_end_date,
+      payment_terms_days, cash_bucket, approval_state, created_by, updated_by
+    ) VALUES (
+      v_line.project_id, v_line.id, 'variance',
+      left('Variance: invoice overage ' || v_label, 255),
+      format('Invoice %s exceeds the remaining allowance of %s on "%s" by %s', v_label, v_allowance, v_line.name, v_overage),
+      v_line.section_name, v_line.sort_order, v_overage,
+      v_line.anticipated_start_date, v_line.anticipated_end_date,
+      v_line.payment_terms_days, v_line.cash_bucket, 'pending', p_actor, p_actor
+    ) RETURNING * INTO v_var_line;
+
+    INSERT INTO public.variance_lines (
+      project_id, budget_line_id, parent_budget_line_id, vendor_id,
+      description, estimated_amount, status, created_by
+    ) VALUES (
+      v_line.project_id, v_var_line.id, v_line.id, v_inv.vendor_id,
+      format('Invoice overage — %s', v_label), v_overage, 'pending_approval', v_inv.uploaded_by
+    ) RETURNING * INTO v_variance;
+
+    PERFORM private.fin_move_contingency(
+      v_line.project_id, -v_overage, 'invoice_overage', p_actor,
+      format('Invoice %s over the "%s" allowance by %s', v_label, v_line.name, v_overage),
+      v_var_line.id, v_variance.id, NULL, NULL);
+  ELSE
+    v_in_amount := v_inv.amount;   -- draft: whole invoice on the line; overage reported
+  END IF;
+
+  IF v_in_amount > 0 THEN
+    INSERT INTO public.payment_approvals (project_id, budget_line_id, internal_invoice_id, vendor_id,
+                                          amount, payment_kind, status, requested_by)
+    VALUES (v_line.project_id, v_line.id, p_invoice_id, v_inv.vendor_id, v_in_amount, 'full', 'pending', p_actor)
+    RETURNING id INTO v_pa_id;
+    v_approvals := v_approvals || jsonb_build_object('id', v_pa_id, 'budget_line_id', v_line.id, 'amount', v_in_amount);
+  END IF;
+
+  IF v_var_line.id IS NOT NULL THEN
+    INSERT INTO public.payment_approvals (project_id, budget_line_id, internal_invoice_id, vendor_id,
+                                          amount, payment_kind, status, requested_by)
+    VALUES (v_line.project_id, v_var_line.id, p_invoice_id, v_inv.vendor_id, v_overage, 'full', 'pending', p_actor)
+    RETURNING id INTO v_pa_id;
+    v_approvals := v_approvals || jsonb_build_object('id', v_pa_id, 'budget_line_id', v_var_line.id, 'amount', v_overage);
+  END IF;
+
+  UPDATE public.budget_lines SET approval_state = 'pending', updated_by = p_actor
+   WHERE id = v_line.id AND approval_state IN ('not_requested', 'rejected');
+
+  UPDATE public.internal_invoices
+     SET budget_line_id = p_line_id, status = 'in_approval'
+   WHERE id = p_invoice_id
+   RETURNING * INTO v_inv;
+
+  PERFORM set_config('bluonx.financial_write', 'off', TRUE);
+
+  RETURN jsonb_build_object(
+    'invoice_id',        v_inv.id,
+    'budget_line_id',    p_line_id,
+    'status',            v_inv.status,
+    'allowance',         v_allowance,
+    'overage',           v_overage,
+    'variance_id',       v_variance.id,
+    'variance_line_id',  v_var_line.id,
+    'budget_status',     v_project.budget_status,
+    'payment_approvals', v_approvals
+  );
+END;
+$$;
+
+
+-- ============================================================================
+-- SECTION H: GROUNDBREAKING (3.4)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION public.fn_complete_bidding(
+  p_project_id UUID,
+  p_actor      UUID,
+  p_note       TEXT DEFAULT NULL
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+  v_project  public.projects;
+  v_snap     JSONB;
+  v_left     NUMERIC;
+  v_target   NUMERIC;
+  v_esc      NUMERIC;
+  v_outcome  TEXT;
+  v_severity TEXT;
+  v_alert    UUID;
+  v_gb       NUMERIC;
+BEGIN
+  IF p_actor IS NULL THEN
+    RAISE EXCEPTION 'p_actor is required' USING ERRCODE = 'PT422';
+  END IF;
+
+  v_project := private.fin_lock_project(p_project_id, FALSE, FALSE);
+  IF v_project.budget_status <> 'baselined' THEN
+    RAISE EXCEPTION 'Baseline the budget before marking bidding complete, so bid differences are measured against contingency.'
+      USING ERRCODE = 'PT409';
+  END IF;
+  IF v_project.bidding_completed_at IS NOT NULL THEN
+    RAISE EXCEPTION 'Bidding is already marked complete for this project.' USING ERRCODE = 'PT409';
+  END IF;
+
+  v_snap   := private.fin_contingency_snapshot(p_project_id);
+  v_left   := (v_snap ->> 'left_percent')::numeric;
+  v_target := (v_snap ->> 'target_percent')::numeric;
+  v_esc    := (v_snap ->> 'escalation_percent')::numeric;
+
+  v_outcome := CASE
+                 WHEN v_left IS NULL     THEN 'no_base'
+                 WHEN v_left <= v_esc    THEN 'escalated'
+                 WHEN v_left <  v_target THEN 'below_target'
+                 ELSE 'on_target'
+               END;
+
+  -- One open checkpoint alert per project: an older one is superseded.
+  UPDATE public.financial_alerts
+     SET status = 'superseded', updated_at = NOW()
+   WHERE project_id = p_project_id AND alert_type = 'bidding_checkpoint' AND status = 'open';
+
+  IF v_outcome IN ('escalated', 'below_target') THEN
+    v_severity := CASE WHEN v_outcome = 'escalated' THEN 'critical' ELSE 'warning' END;
+    INSERT INTO public.financial_alerts (
+      project_id, alert_type, severity, contingency_left_pct, contingency_remaining, message
+    ) VALUES (
+      p_project_id, 'bidding_checkpoint', v_severity, v_left, (v_snap ->> 'contingency')::numeric,
+      format('Bidding complete with %s%% contingency left (target %s%%, escalation at %s%%).', v_left, v_target, v_esc)
+    )
+    RETURNING id INTO v_alert;
+  END IF;
+
+  SELECT budget_amount INTO v_gb FROM public.budget_lines
+   WHERE project_id = p_project_id AND line_type = 'contingency' AND deleted_at IS NULL;
+
+  -- Above target: recorded only. Contingency is never released early.
+  UPDATE public.projects
+     SET bidding_completed_at         = NOW(),
+         bidding_completed_by         = p_actor,
+         bidding_contingency_left_pct = v_left,
+         bidding_completion_note      = NULLIF(btrim(COALESCE(p_note, '')), ''),
+         -- v1.1: the checkpoint records contingency at groundbreaking.
+         contingency_at_groundbreaking = CASE WHEN groundbreaking_at IS NULL AND COALESCE(v_gb, 0) > 0
+                                              THEN v_gb ELSE contingency_at_groundbreaking END,
+         groundbreaking_by            = CASE WHEN groundbreaking_at IS NULL AND COALESCE(v_gb, 0) > 0
+                                              THEN p_actor ELSE groundbreaking_by END,
+         groundbreaking_at            = CASE WHEN groundbreaking_at IS NULL AND COALESCE(v_gb, 0) > 0
+                                              THEN NOW() ELSE groundbreaking_at END
+   WHERE id = p_project_id;
+
+  RETURN v_snap || jsonb_build_object('outcome', v_outcome, 'severity', v_severity, 'alert_id', v_alert);
+END;
+$$;
+
+-- Health inputs: top-ups after groundbreaking raise the base; tolerance and
+-- dashboard thresholds; a land line paid by disbursements is not counted twice.
+CREATE OR REPLACE FUNCTION public.fn_project_health_inputs(p_project_id UUID)
+RETURNS JSONB
+LANGUAGE sql
+STABLE
+SET search_path = ''
+AS $$
+  SELECT jsonb_build_object(
+    'project_id',            p.id,
+    'project_name',          p.name,
+    'status',                p.status,
+    'budget_status',         p.budget_status,
+    'archived',              p.archived_at IS NOT NULL,
+    'manager_id',            p.manager_id,
+    'field_manager_id',      p.field_manager_id,
+    'groundbreaking_at',     p.groundbreaking_at,
+    'reserve',               p.long_tail_reserve_amount,
+    'contingency',           (SELECT b.budget_amount FROM public.budget_lines b
+                               WHERE b.project_id = p.id AND b.line_type = 'contingency' AND b.deleted_at IS NULL),
+    'contingency_base',      COALESCE(p.contingency_at_groundbreaking
+                               + COALESCE((SELECT SUM(cb.approved_amount) FROM public.contingency_buckets cb
+                                            WHERE cb.project_id = p.id AND cb.bucket_kind = 'top_up'
+                                              AND cb.status = 'approved' AND cb.decided_at > p.groundbreaking_at), 0),
+                               (SELECT cb.approved_amount FROM public.contingency_buckets cb
+                                 WHERE cb.project_id = p.id AND cb.bucket_kind = 'initial')),
+    'total_budget',          (SELECT COALESCE(SUM(b.budget_amount), 0) FROM public.budget_lines b
+                               WHERE b.project_id = p.id AND b.deleted_at IS NULL),
+    'lines',                 (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+                                'committed',   b.committed_amount,
+                                'approved',    COALESCE(pay.approved, 0),
+                                'sent',        COALESCE(pay.sent, 0),
+                                'land_closed', GREATEST(COALESCE(lc.closed, 0) - COALESCE(pay.approved, 0) - COALESCE(pay.sent, 0), 0)
+                                               + COALESCE(lt.paid, 0))), '[]'::jsonb)
+                               FROM public.budget_lines b
+                               LEFT JOIN LATERAL (
+                                 SELECT SUM(x.amount) FILTER (WHERE x.status = 'approved')        AS approved,
+                                        SUM(x.amount) FILTER (WHERE x.status = 'sent_to_finance') AS sent
+                                   FROM public.payment_approvals x WHERE x.budget_line_id = b.id
+                               ) pay ON TRUE
+                               LEFT JOIN LATERAL (
+                                 SELECT SUM(y.amount) AS closed FROM public.land_closings y
+                                  WHERE y.budget_line_id = b.id AND y.status = 'closed'
+                               ) lc ON TRUE
+                               -- Long-tail: taxes paid, and an escrow's costs once it is released.
+                               LEFT JOIN LATERAL (
+                                 SELECT COALESCE((SELECT SUM(t.actual_amount) FROM public.property_taxes t
+                                                   WHERE t.budget_line_id = b.id AND t.status = 'sent_to_finance'), 0)
+                                      + COALESCE((SELECT b.budget_amount FROM public.escrows e
+                                                   WHERE b.id IN (e.premium_line_id, e.repair_line_id)
+                                                     AND e.status = 'released' LIMIT 1), 0) AS paid
+                               ) lt ON b.line_type = 'long_tail'
+                              WHERE b.project_id = p.id AND b.deleted_at IS NULL AND b.line_type <> 'contingency'),
+    'milestones_total',      ms.total,
+    'milestones_completed',  ms.done,
+    'near_zero_percent',     COALESCE((SELECT (value #>> '{}')::numeric FROM public.financial_settings
+                                        WHERE setting_key = 'contingency_near_zero_percent'), 5),
+    'tolerance_points',      COALESCE((SELECT (value #>> '{}')::numeric FROM public.financial_settings
+                                        WHERE setting_key = 'alert_tolerance_points'), 5),
+    'watch_points',          COALESCE((SELECT (value #>> '{}')::numeric FROM public.financial_settings
+                                        WHERE setting_key = 'status_watch_points'), 0),
+    'at_risk_points',        COALESCE((SELECT (value #>> '{}')::numeric FROM public.financial_settings
+                                        WHERE setting_key = 'status_at_risk_points'), 5)
+  )
+  FROM public.projects p
+  CROSS JOIN LATERAL (
+    SELECT count(*) AS total, count(*) FILTER (WHERE m.status = 'completed') AS done
+      FROM public.milestones m
+      JOIN public.tasks t ON t.id = m.task_id
+     WHERE t.project_id = p.id AND t.deleted_at IS NULL AND m.status <> 'cancelled'
+  ) ms
+  WHERE p.id = p_project_id AND p.deleted_at IS NULL;
+$$;
+
+
+-- ============================================================================
+-- SECTION I: PAYMENT APPROVALS (3.1, 3.2)
+-- ============================================================================
+
+-- The PO / hand-off carries the business entity (Task 6.4 / 6.6) and the land payee.
+CREATE OR REPLACE FUNCTION public.fn_payment_approval_step(
+  p_id               UUID,
+  p_actor            UUID,
+  p_expected_status  TEXT,
+  p_step             TEXT,
+  p_next_status      TEXT,
+  p_routed_to        UUID,
+  p_note             TEXT,
+  p_work_confirmed   BOOLEAN
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+  v_pa        public.payment_approvals;
+  v_project   UUID;
+  v_actor     public.users;
+  v_line      public.budget_lines;
+  v_variance  public.variance_lines;
+  v_contract  public.contracts;
+  v_gross     NUMERIC;
+  v_limit     NUMERIC;
+  v_threshold NUMERIC;
+  v_terms     INT;
+  v_handoff   UUID;
+  v_po        TEXT;
+  v_names     JSONB;
+BEGIN
+  SELECT project_id INTO v_project FROM public.payment_approvals WHERE id = p_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Payment approval not found' USING ERRCODE = 'PT404';
+  END IF;
+  PERFORM private.fin_lock_project(v_project, FALSE, FALSE);
+  SELECT * INTO v_pa FROM public.payment_approvals WHERE id = p_id FOR UPDATE;
+  IF v_pa.status IS DISTINCT FROM p_expected_status THEN
+    RAISE EXCEPTION 'This payment changed a moment ago (now %). Reload and try again.', replace(v_pa.status, '_', ' ')
+      USING ERRCODE = 'PT409';
+  END IF;
+
+  SELECT * INTO v_actor FROM public.users WHERE id = p_actor AND is_active AND deleted_at IS NULL;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Your account is not active.' USING ERRCODE = 'PT403';
+  END IF;
+  SELECT * INTO v_line FROM public.budget_lines WHERE id = v_pa.budget_line_id FOR UPDATE;
+  SELECT * INTO v_variance FROM public.variance_lines WHERE budget_line_id = v_line.id;
+  IF v_variance.created_by = p_actor THEN
+    RAISE EXCEPTION 'You created this variance, so a different person must approve it.' USING ERRCODE = 'PT403';
+  END IF;
+
+  v_gross     := COALESCE(v_pa.gross_amount, v_pa.amount);
+  v_threshold := (SELECT (value #>> '{}')::numeric FROM public.financial_settings
+                   WHERE setting_key = 'executive_approval_threshold' AND jsonb_typeof(value) = 'number');
+
+  PERFORM set_config('bluonx.financial_write', 'on', TRUE);
+
+  IF p_step = 'field' THEN
+    IF v_pa.status <> 'pending' OR p_next_status NOT IN ('awaiting_manager', 'awaiting_executive') THEN
+      RAISE EXCEPTION 'Work confirmation is the first step.' USING ERRCODE = 'PT409';
+    END IF;
+    IF NOT COALESCE(p_work_confirmed, FALSE) THEN
+      RAISE EXCEPTION 'Confirm the work is complete before approving.' USING ERRCODE = 'PT422';
+    END IF;
+    IF NOT private.fin_is_approver(p_actor) THEN
+      RAISE EXCEPTION 'Only a field manager, project manager, executive or admin can confirm work.' USING ERRCODE = 'PT403';
+    END IF;
+    IF NOT v_actor.is_employee AND p_next_status <> 'awaiting_manager' THEN
+      RAISE EXCEPTION 'External field managers can confirm work but never authorise payment.' USING ERRCODE = 'PT403';
+    END IF;
+    UPDATE public.payment_approvals
+       SET work_confirmed_by = p_actor, work_confirmed_at = NOW(),
+           field_approved_by = p_actor, field_approved_at = NOW(),
+           confirmed_by_external = NOT v_actor.is_employee
+     WHERE id = p_id RETURNING * INTO v_pa;
+    PERFORM private.fin_payment_event(v_pa, 'work_confirmed', p_actor, p_note);
+  ELSIF p_step = 'manager' THEN
+    IF v_pa.status <> 'awaiting_manager' OR p_next_status NOT IN ('awaiting_executive', 'approved') THEN
+      RAISE EXCEPTION 'This payment is not waiting for a manager.' USING ERRCODE = 'PT409';
+    END IF;
+    IF NOT v_actor.is_employee THEN
+      RAISE EXCEPTION 'Only internal employees can authorise payment.' USING ERRCODE = 'PT403';
+    END IF;
+    IF p_actor IN (v_pa.field_approved_by, v_pa.work_confirmed_by) THEN
+      RAISE EXCEPTION 'You gave the first approval, so a different person must give the second.' USING ERRCODE = 'PT403';
+    END IF;
+    IF NOT (private.user_has_role(p_actor, 'project_manager') OR private.user_has_role(p_actor, 'executive')
+            OR private.user_has_role(p_actor, 'admin') OR p_actor = v_pa.routed_to_user_id) THEN
+      RAISE EXCEPTION 'Only a manager can give the second approval.' USING ERRCODE = 'PT403';
+    END IF;
+    IF v_actor.approval_limit IS NOT NULL AND v_gross > v_actor.approval_limit THEN
+      RAISE EXCEPTION 'This amount is above your approval limit of %.', v_actor.approval_limit USING ERRCODE = 'PT403';
+    END IF;
+    UPDATE public.payment_approvals SET manager_approved_by = p_actor, manager_approved_at = NOW()
+     WHERE id = p_id RETURNING * INTO v_pa;
+    PERFORM private.fin_payment_event(v_pa, 'manager_approved', p_actor, p_note);
+  ELSIF p_step = 'executive' THEN
+    IF v_pa.status <> 'awaiting_executive' OR p_next_status <> 'approved' THEN
+      RAISE EXCEPTION 'This payment is not waiting for an executive.' USING ERRCODE = 'PT409';
+    END IF;
+    IF NOT v_actor.is_employee OR NOT private.user_has_role(p_actor, 'executive') THEN
+      RAISE EXCEPTION 'Only an internal executive can give the executive approval.' USING ERRCODE = 'PT403';
+    END IF;
+    IF p_actor IN (v_pa.field_approved_by, v_pa.work_confirmed_by, v_pa.manager_approved_by) THEN
+      RAISE EXCEPTION 'You already approved this payment, so a different executive must approve it.' USING ERRCODE = 'PT403';
+    END IF;
+    UPDATE public.payment_approvals SET executive_approved_by = p_actor, executive_approved_at = NOW()
+     WHERE id = p_id RETURNING * INTO v_pa;
+    PERFORM private.fin_payment_event(v_pa, 'executive_approved', p_actor, p_note);
+  ELSE
+    RAISE EXCEPTION 'Unknown approval step %', p_step USING ERRCODE = 'PT422';
+  END IF;
+
+  -- The rules that must hold whatever the caller decided.
+  IF p_next_status IN ('awaiting_executive', 'approved') THEN
+    v_limit := private.fin_effective_limit(v_pa.field_approved_by);
+    -- v1.1: every payment needs a second internal approver (the work confirmation
+    -- alone never approves). A land disbursement's second approver is an executive.
+    IF v_pa.land_disbursement_type IS NULL AND v_pa.manager_approved_by IS NULL THEN
+      RAISE EXCEPTION 'Every payment needs a second approval by a different internal employee.' USING ERRCODE = 'PT422';
+    END IF;
+    IF v_pa.land_disbursement_type IS NOT NULL AND p_next_status = 'approved' AND v_pa.executive_approved_by IS NULL THEN
+      RAISE EXCEPTION 'A land disbursement needs an executive approval.' USING ERRCODE = 'PT422';
+    END IF;
+  END IF;
+  IF p_next_status = 'approved' AND v_threshold IS NOT NULL AND v_gross > v_threshold
+     AND v_pa.executive_approved_by IS NULL THEN
+    RAISE EXCEPTION 'This payment is above the executive threshold and needs an executive approval.' USING ERRCODE = 'PT422';
+  END IF;
+
+  UPDATE public.payment_approvals
+     SET status = p_next_status,
+         routed_to_user_id = CASE WHEN p_next_status IN ('awaiting_manager', 'awaiting_executive') THEN p_routed_to END,
+         executive_required = v_threshold IS NOT NULL AND v_gross > v_threshold,
+         comments = COALESCE(NULLIF(btrim(COALESCE(p_note, '')), ''), comments)
+   WHERE id = p_id RETURNING * INTO v_pa;
+
+  IF p_next_status = 'awaiting_manager' THEN
+    PERFORM private.fin_payment_event(v_pa, 'routed_to_manager', p_actor, NULL, p_routed_to);
+  ELSIF p_next_status = 'awaiting_executive' THEN
+    PERFORM private.fin_payment_event(v_pa, 'routed_to_executive', p_actor, NULL, p_routed_to);
+  ELSE
+    -- 6.4 / 6.5: final approval.
+    v_contract := private.fin_line_contract(v_line.id);
+    v_terms := COALESCE(v_contract.payment_terms_days, v_line.payment_terms_days);
+    UPDATE public.payment_approvals
+       SET approved_at = NOW(), expected_payment_date = CURRENT_DATE + v_terms
+     WHERE id = p_id RETURNING * INTO v_pa;
+
+    INSERT INTO public.cash_flow_entries (project_id, budget_line_id, payment_approval_id, period_month,
+                                          direction, cash_bucket, amount, entry_kind, source_note)
+    VALUES (v_pa.project_id, v_line.id, v_pa.id, date_trunc('month', v_pa.expected_payment_date)::date,
+            'out', v_line.cash_bucket, v_pa.amount, 'expected', 'Approved payment, expected ' || v_pa.expected_payment_date);
+
+    IF v_variance.id IS NOT NULL AND v_variance.status = 'pending_approval' THEN
+      UPDATE public.variance_lines SET status = 'approved', approved_by = p_actor, approved_at = NOW()
+       WHERE id = v_variance.id;
+      INSERT INTO public.variance_events (variance_id, project_id, event_type, amount_after, actor_user_id, note)
+      VALUES (v_variance.id, v_variance.project_id, 'approved', v_line.budget_amount, p_actor, p_note);
+    END IF;
+    IF v_pa.internal_invoice_id IS NOT NULL AND NOT EXISTS (
+         SELECT 1 FROM public.payment_approvals
+          WHERE internal_invoice_id = v_pa.internal_invoice_id
+            AND status NOT IN ('approved', 'sent_to_finance', 'cancelled')) THEN
+      UPDATE public.internal_invoices SET status = 'approved' WHERE id = v_pa.internal_invoice_id;
+    END IF;
+
+    SELECT jsonb_object_agg(k, u.full_name) INTO v_names
+      FROM (VALUES ('work_confirmed_by', v_pa.work_confirmed_by), ('field_approved_by', v_pa.field_approved_by),
+                   ('manager_approved_by', v_pa.manager_approved_by),
+                   ('executive_approved_by', v_pa.executive_approved_by)) AS a(k, id)
+      JOIN public.users u ON u.id = a.id;
+
+    v_po := private.fin_next_po_number(v_contract.contract_number);
+    INSERT INTO public.finance_handoffs (payment_approval_id, project_id, po_number, vendor_id, amount, payload, status)
+    SELECT v_pa.id, v_pa.project_id, v_po, v_pa.vendor_id, v_pa.amount,
+           jsonb_build_object(
+             'po_number', v_po,
+             'project', p.name,
+             'business_entity', CASE p.business_entity WHEN 'bluonx' THEN 'Blu OnX' WHEN 'capstone' THEN 'Capstone' END,
+             'land_disbursement_type', v_pa.land_disbursement_type,
+             'line', v_line.name,
+             'line_type', v_line.line_type,
+             'trade', COALESCE(tr.name, vt.name),
+             'vendor', COALESCE(vd.company_name, inv.payee_name, v_pa.payee_name),
+             'invoice_number', inv.invoice_number,
+             'contract_number', v_contract.contract_number,
+             'payment_kind', v_pa.payment_kind,
+             'progress_percent', v_pa.progress_percent,
+             'gross_amount', COALESCE(v_pa.gross_amount, v_pa.amount),
+             'retainage_amount', COALESCE(v_pa.retainage_amount, 0),
+             'amount', v_pa.amount,
+             'approved_on', CURRENT_DATE,
+             'expected_payment_date', v_pa.expected_payment_date,
+             'payment_terms_days', v_terms,
+             'approvers', COALESCE(v_names, '{}'::jsonb)),
+           'pending'
+      FROM public.projects p
+      LEFT JOIN public.tasks t ON t.id = COALESCE(v_line.task_id, (SELECT task_id FROM public.budget_lines WHERE id = v_line.parent_line_id))
+      LEFT JOIN public.trades tr ON tr.id = t.trade_id
+      LEFT JOIN public.trades vt ON vt.id = v_variance.trade_id
+      LEFT JOIN public.vendors vd ON vd.id = v_pa.vendor_id
+      LEFT JOIN public.internal_invoices inv ON inv.id = v_pa.internal_invoice_id
+     WHERE p.id = v_pa.project_id
+    RETURNING id INTO v_handoff;
+
+    PERFORM private.fin_payment_event(v_pa, 'approved', p_actor, 'PO ' || v_po);
+  END IF;
+
+  PERFORM private.fin_rollup_line_approval(v_line.id);
+  PERFORM set_config('bluonx.financial_write', 'off', TRUE);
+
+  RETURN jsonb_build_object('id', v_pa.id, 'status', v_pa.status, 'routed_to_user_id', v_pa.routed_to_user_id,
+                            'handoff_id', v_handoff, 'po_number', v_po);
+END;
+$$;
+
+
+CREATE OR REPLACE FUNCTION public.fn_request_land_disbursement(
+  p_line_id    UUID,
+  p_actor      UUID,
+  p_type       TEXT,
+  p_amount     NUMERIC,
+  p_payee      TEXT,
+  p_closing_id UUID DEFAULT NULL,
+  p_note       TEXT DEFAULT NULL
+)
+RETURNS SETOF public.payment_approvals
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+  v_line    public.budget_lines;
+  v_closing public.land_closings;
+  v_used    NUMERIC;
+  v_pa      public.payment_approvals;
+BEGIN
+  IF p_type IS NULL OR p_type NOT IN ('earnest_money', 'extension_payment', 'closing_funds', 'closing_costs') THEN
+    RAISE EXCEPTION 'Choose earnest money, an extension payment, closing funds or closing costs.' USING ERRCODE = 'PT422';
+  END IF;
+  IF p_amount IS NULL OR p_amount <= 0 THEN
+    RAISE EXCEPTION 'Enter an amount above $0.' USING ERRCODE = 'PT422';
+  END IF;
+  IF btrim(COALESCE(p_payee, '')) = '' THEN
+    RAISE EXCEPTION 'Enter who is paid (e.g. the title company).' USING ERRCODE = 'PT422';
+  END IF;
+  IF NOT private.fin_is_approver(p_actor) THEN
+    RAISE EXCEPTION 'Only a field manager, project manager, executive or admin can request a payment.' USING ERRCODE = 'PT403';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.users WHERE id = p_actor AND is_employee) THEN
+    RAISE EXCEPTION 'Only internal employees can request a land disbursement.' USING ERRCODE = 'PT403';
+  END IF;
+
+  SELECT * INTO v_line FROM public.budget_lines WHERE id = p_line_id;
+  IF NOT FOUND OR v_line.deleted_at IS NOT NULL THEN
+    RAISE EXCEPTION 'Budget line % not found', p_line_id USING ERRCODE = 'PT404';
+  END IF;
+  PERFORM private.fin_lock_project(v_line.project_id, FALSE, FALSE);
+  SELECT * INTO v_line FROM public.budget_lines WHERE id = p_line_id FOR UPDATE;
+  IF v_line.line_type <> 'land' THEN
+    RAISE EXCEPTION 'Land disbursements are made on land lines only.' USING ERRCODE = 'PT422';
+  END IF;
+  IF p_closing_id IS NOT NULL THEN
+    SELECT * INTO v_closing FROM public.land_closings WHERE id = p_closing_id;
+    IF NOT FOUND OR v_closing.budget_line_id <> p_line_id THEN
+      RAISE EXCEPTION 'That closing does not belong to this land line.' USING ERRCODE = 'PT422';
+    END IF;
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.payment_approvals WHERE budget_line_id = p_line_id
+              AND status IN ('pending', 'field_approved', 'awaiting_manager', 'awaiting_executive')) THEN
+    RAISE EXCEPTION 'This land line already has a disbursement waiting for approval.' USING ERRCODE = 'PT409';
+  END IF;
+
+  -- Closing costs can go above the purchase price; everything else stays within the line.
+  IF p_type <> 'closing_costs' THEN
+    SELECT COALESCE(SUM(COALESCE(gross_amount, amount)), 0) INTO v_used FROM public.payment_approvals
+     WHERE budget_line_id = p_line_id AND status NOT IN ('rejected', 'cancelled')
+       AND COALESCE(land_disbursement_type, '') <> 'closing_costs';
+    IF p_amount > v_line.budget_amount - v_used THEN
+      RAISE EXCEPTION 'That is more than is left on this land line (%).', v_line.budget_amount - v_used USING ERRCODE = 'PT422';
+    END IF;
+  END IF;
+
+  PERFORM set_config('bluonx.financial_write', 'on', TRUE);
+  INSERT INTO public.payment_approvals (
+    project_id, budget_line_id, vendor_id, amount, gross_amount, payment_kind, status, requested_by, comments,
+    land_disbursement_type, payee_name, land_closing_id, executive_required
+  ) VALUES (
+    v_line.project_id, p_line_id, NULL, p_amount, p_amount, 'full', 'pending', p_actor,
+    NULLIF(btrim(COALESCE(p_note, '')), ''), p_type, btrim(p_payee), p_closing_id, TRUE
+  ) RETURNING * INTO v_pa;
+  PERFORM private.fin_payment_event(v_pa, 'requested', p_actor, p_note);
+  PERFORM set_config('bluonx.financial_write', 'off', TRUE);
+  RETURN NEXT v_pa;
+END;
+$$;
+
+COMMENT ON FUNCTION public.fn_request_land_disbursement(UUID, UUID, TEXT, NUMERIC, TEXT, UUID, TEXT) IS
+  'v1.1 (Task 2.3 / 6.1): earnest money, extension payment, closing funds or closing costs on a land line. Two internal approvals: the first internal approver, then always an executive.';
+
+REVOKE ALL ON FUNCTION public.fn_request_land_disbursement(UUID, UUID, TEXT, NUMERIC, TEXT, UUID, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_request_land_disbursement(UUID, UUID, TEXT, NUMERIC, TEXT, UUID, TEXT) TO service_role;
+
+
+-- Payments list: land disbursement, payee and business entity (Task 6.4).
+CREATE OR REPLACE VIEW public.v_payment_approvals
+WITH (security_invoker = true) AS
+SELECT pa.id, pa.project_id, p.name AS project_name, p.status AS project_status,
+       pa.budget_line_id, bl.name AS line_name, bl.line_type, bl.committed_amount AS line_committed,
+       bl.budget_amount AS line_budget, bl.payment_terms_days,
+       COALESCE(tr.name, vt.name) AS trade_name,
+       pa.vendor_id, COALESCE(vd.company_name, inv.payee_name, pa.payee_name) AS vendor_name,
+       pa.internal_invoice_id, inv.invoice_number,
+       vl.id AS variance_id, vl.created_by AS variance_created_by,
+       c.contract_number, c.retainage_percent,
+       pa.amount, COALESCE(pa.gross_amount, pa.amount) AS gross_amount, COALESCE(pa.retainage_amount, 0) AS retainage_amount,
+       pa.payment_kind, pa.progress_percent, pa.status, pa.comments,
+       pa.requested_by, ru.full_name AS requested_by_name, pa.created_at,
+       pa.work_confirmed_by, wu.full_name AS work_confirmed_by_name, pa.work_confirmed_at, pa.confirmed_by_external,
+       pa.field_approved_by, fu.full_name AS field_approved_by_name, pa.field_approved_at,
+       pa.routed_to_user_id, tu.full_name AS routed_to_name,
+       pa.manager_approved_by, mu.full_name AS manager_approved_by_name, pa.manager_approved_at,
+       pa.executive_required, pa.executive_approved_by, eu.full_name AS executive_approved_by_name, pa.executive_approved_at,
+       pa.rejected_by, xu.full_name AS rejected_by_name, pa.rejected_at, pa.rejection_reason,
+       pa.approved_at, pa.expected_payment_date, pa.resubmitted_from,
+       fh.id AS handoff_id, fh.po_number, fh.status AS handoff_status, fh.sent_at AS handoff_sent_at,
+       el.status AS handoff_delivery_status, pa.updated_at,
+       pa.land_disbursement_type, pa.payee_name, pa.land_closing_id, p.business_entity
+  FROM public.payment_approvals pa
+  JOIN public.projects p ON p.id = pa.project_id AND p.deleted_at IS NULL
+  JOIN public.budget_lines bl ON bl.id = pa.budget_line_id
+  LEFT JOIN public.variance_lines vl ON vl.budget_line_id = bl.id
+  LEFT JOIN public.tasks t ON t.id = COALESCE(bl.task_id, (SELECT b2.task_id FROM public.budget_lines b2 WHERE b2.id = bl.parent_line_id))
+  LEFT JOIN public.trades tr ON tr.id = t.trade_id
+  LEFT JOIN public.trades vt ON vt.id = vl.trade_id
+  LEFT JOIN public.vendors vd ON vd.id = pa.vendor_id
+  LEFT JOIN public.internal_invoices inv ON inv.id = pa.internal_invoice_id
+  LEFT JOIN LATERAL (SELECT * FROM private.fin_line_contract(bl.id)) c ON TRUE
+  LEFT JOIN public.users ru ON ru.id = pa.requested_by
+  LEFT JOIN public.users wu ON wu.id = pa.work_confirmed_by
+  LEFT JOIN public.users fu ON fu.id = pa.field_approved_by
+  LEFT JOIN public.users tu ON tu.id = pa.routed_to_user_id
+  LEFT JOIN public.users mu ON mu.id = pa.manager_approved_by
+  LEFT JOIN public.users eu ON eu.id = pa.executive_approved_by
+  LEFT JOIN public.users xu ON xu.id = pa.rejected_by
+  LEFT JOIN public.finance_handoffs fh ON fh.payment_approval_id = pa.id
+  LEFT JOIN public.email_log el ON el.id = fh.email_log_id;
+
+GRANT SELECT ON public.v_payment_approvals TO authenticated, service_role;
+
+
+-- ============================================================================
+-- SECTION J: CASH FLOW FOLLOWS BILLING METHOD AND RETAINAGE (3.7)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION public.fn_project_cash_inputs(p_project UUID)
+RETURNS JSONB LANGUAGE sql STABLE SET search_path = '' AS $$
+  WITH closed AS (
+    SELECT period_month FROM public.accounting_periods WHERE status = 'closed'
+  )
+  SELECT jsonb_build_object(
+    'project_id', p.id,
+    'budget_status', p.budget_status,
+    'default_terms', COALESCE((SELECT (value #>> '{}')::int FROM public.financial_settings
+                                WHERE setting_key = 'default_payment_terms_days'), 30),
+    'closed_months', COALESCE((SELECT jsonb_agg(period_month ORDER BY period_month) FROM closed), '[]'::jsonb),
+    'lines', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+               'id', b.id, 'type', b.line_type, 'subtype', b.line_subtype, 'name', b.name,
+               'amount', b.budget_amount, 'start', b.anticipated_start_date, 'end', b.anticipated_end_date,
+               'terms', COALESCE(c.payment_terms_days, b.payment_terms_days), 'bucket', b.cash_bucket,
+               'billing', c.billing_method, 'retainage', c.retainage_percent))
+        FROM public.budget_lines b
+        LEFT JOIN LATERAL (SELECT * FROM private.fin_line_contract(b.id)) c ON TRUE
+       WHERE b.project_id = p.id AND b.deleted_at IS NULL), '[]'::jsonb),
+    'payments', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object('id', pa.id, 'line_id', pa.budget_line_id, 'amount', pa.amount,
+                                          'date', pa.expected_payment_date))
+        FROM public.payment_approvals pa
+       WHERE pa.project_id = p.id AND pa.status IN ('approved', 'sent_to_finance')
+         AND pa.expected_payment_date IS NOT NULL), '[]'::jsonb),
+    'closings', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object('id', lc.id, 'line_id', lc.budget_line_id, 'amount', lc.amount,
+                                          'date', COALESCE(lc.actual_closing_date, lc.planned_closing_date)))
+        FROM public.land_closings lc
+       WHERE lc.project_id = p.id AND lc.status <> 'cancelled'), '[]'::jsonb),
+    'escrows', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+               'id', e.id, 'name', e.name, 'form', e.security_form, 'secured', e.secured_amount, 'status', e.status,
+               'posted', e.posted_date, 'release', COALESCE(e.released_date, e.expected_release_date),
+               'premium_line_id', e.premium_line_id, 'repair_line_id', e.repair_line_id,
+               'premium_date', COALESCE(e.posted_date, e.created_at::date),
+               'repair_date', COALESCE(e.signoff_date, e.inspection_date, e.expected_release_date, e.posted_date,
+                                       e.created_at::date)))
+        FROM public.escrows e
+       WHERE e.project_id = p.id AND e.deleted_at IS NULL AND e.status <> 'cancelled'), '[]'::jsonb),
+    'taxes', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+               'line_id', t.budget_line_id, 'amount',
+               COALESCE(t.actual_amount, round(t.estimated_amount * (100 - COALESCE(t.sold_portion_percent, 0)) / 100, 2)),
+               'date', COALESCE(t.paid_at, t.due_date, make_date(t.tax_year, 12, 31)),
+               'label', format('%s %s #%s', t.jurisdiction, t.tax_year, t.installment_number)))
+        FROM public.property_taxes t
+       WHERE t.project_id = p.id AND t.status <> 'cancelled' AND t.budget_line_id IS NOT NULL), '[]'::jsonb),
+    -- What closed months already hold: never re-scheduled.
+    'closed_by_line', COALESCE((
+      SELECT jsonb_object_agg(x.budget_line_id, x.total) FROM (
+        SELECT c.budget_line_id, SUM(c.amount) AS total FROM public.cash_flow_entries c
+         WHERE c.project_id = p.id AND c.budget_line_id IS NOT NULL AND c.direction = 'out'
+           AND c.period_month IN (SELECT period_month FROM closed)
+         GROUP BY c.budget_line_id) x), '{}'::jsonb),
+    'closed_keys', COALESCE((
+      SELECT jsonb_agg(DISTINCT concat_ws(':',
+               CASE WHEN c.payment_approval_id IS NOT NULL THEN 'payment:' || c.payment_approval_id
+                    WHEN c.land_closing_id IS NOT NULL THEN 'closing:' || c.land_closing_id
+                    WHEN c.escrow_id IS NOT NULL AND c.budget_line_id IS NULL THEN 'escrow:' || c.escrow_id || ':' || c.direction
+               END))
+        FROM public.cash_flow_entries c
+       WHERE c.project_id = p.id AND c.period_month IN (SELECT period_month FROM closed)
+         AND (c.payment_approval_id IS NOT NULL OR c.land_closing_id IS NOT NULL
+              OR (c.escrow_id IS NOT NULL AND c.budget_line_id IS NULL))), '[]'::jsonb)
+  )
+  FROM public.projects p WHERE p.id = p_project AND p.deleted_at IS NULL;
+$$;
+
+
+-- ============================================================================
+-- SECTION K: SPEED (budget tab) - indexes for the v_budget_lines lookups
+-- ============================================================================
+-- (variance_lines.budget_line_id is UNIQUE, so it has its index already.)
+CREATE INDEX IF NOT EXISTS idx_land_closings_line ON public.land_closings (budget_line_id);
+
+
+
+-- ############################################################################
+--
+--  SECTION 22: SEND PROJECT DOCUMENTS OUTSIDE BIDDING (v4.13)
+--  Migration: 20261222_document_shares
+--
+-- ############################################################################
+
+CREATE TABLE IF NOT EXISTS public.document_shares (
+  id               UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id       UUID          NOT NULL REFERENCES public.projects(id) ON DELETE CASCADE,
+  vendor_id        UUID          REFERENCES public.vendors(id) ON DELETE SET NULL,
+  recipient_email  VARCHAR(255)  NOT NULL,
+  recipient_name   VARCHAR(255),
+  subject          VARCHAR(255)  NOT NULL,
+  message          TEXT,
+  token_hash       VARCHAR(255)  NOT NULL UNIQUE,
+  expires_at       TIMESTAMPTZ   NOT NULL,
+  sent_by          UUID          REFERENCES public.users(id) ON DELETE SET NULL,
+  email_log_id     UUID          REFERENCES public.email_log(id) ON DELETE SET NULL,
+  first_opened_at  TIMESTAMPTZ,
+  last_opened_at   TIMESTAMPTZ,
+  download_count   INTEGER       NOT NULL DEFAULT 0 CHECK (download_count >= 0),
+  revoked_at       TIMESTAMPTZ,
+  revoked_by       UUID          REFERENCES public.users(id) ON DELETE SET NULL,
+  created_at       TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+  CONSTRAINT chk_document_shares_email CHECK (position('@' IN recipient_email) > 1)
+);
+
+CREATE INDEX IF NOT EXISTS idx_document_shares_project ON public.document_shares (project_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_document_shares_vendor  ON public.document_shares (vendor_id) WHERE vendor_id IS NOT NULL;
+
+COMMENT ON TABLE public.document_shares IS
+  'Project documents sent outside bidding: one row per recipient (a vendor or any email address). The emailed link (token_hash) lets the recipient download the files without logging in until expires_at, unless revoked.';
+
+CREATE TABLE IF NOT EXISTS public.document_share_files (
+  share_id             UUID  NOT NULL REFERENCES public.document_shares(id) ON DELETE CASCADE,
+  project_document_id  UUID  NOT NULL REFERENCES public.project_documents(id) ON DELETE CASCADE,
+  PRIMARY KEY (share_id, project_document_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_document_share_files_document ON public.document_share_files (project_document_id);
+
+COMMENT ON TABLE public.document_share_files IS
+  'The project documents included in a document share. A deleted document simply drops out of the share.';
+
+-- Backend only (service_role). Token hashes stay out of reach of app users.
+ALTER TABLE public.document_shares      ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.document_share_files ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.document_shares      FROM anon, authenticated;
+REVOKE ALL ON TABLE public.document_share_files FROM anon, authenticated;
+GRANT ALL ON TABLE public.document_shares      TO service_role;
+GRANT ALL ON TABLE public.document_share_files TO service_role;
+
+-- Setting: how long a link works.
+INSERT INTO public.financial_settings (setting_key, value, description)
+VALUES ('document_share_link_days', '30'::jsonb,
+        'Sent documents: how many days the emailed download link works (1-90).')
+ON CONFLICT (setting_key) DO NOTHING;
+
+-- Email type.
+DO $$
+DECLARE
+  v_def  TEXT;
+  v_list TEXT;
+BEGIN
+  SELECT pg_get_constraintdef(oid) INTO v_def FROM pg_constraint WHERE conname = 'chk_email_log_email_type';
+  IF v_def IS NOT NULL AND v_def NOT LIKE '%''document_share''%' THEN
+    SELECT string_agg(quote_literal(x), ', ' ORDER BY x) INTO v_list FROM (
+      SELECT DISTINCT unnest(regexp_matches(v_def, '''([a-z_]+)''', 'g')) AS x
+      UNION SELECT 'document_share'
+      UNION SELECT DISTINCT email_type FROM public.email_log) s;
+    ALTER TABLE public.email_log DROP CONSTRAINT chk_email_log_email_type;
+    EXECUTE format('ALTER TABLE public.email_log ADD CONSTRAINT chk_email_log_email_type CHECK (email_type IN (%s)) NOT VALID', v_list);
+    ALTER TABLE public.email_log VALIDATE CONSTRAINT chk_email_log_email_type;
+  END IF;
+END $$;
+
+-- ============================================================================
+-- VERSION MARKER
+-- ============================================================================
+INSERT INTO public.financial_settings (setting_key, value, description)
+VALUES ('schema_version', '"4.13.0 (20261222_document_shares)"'::jsonb,
+        'Last financial migration applied to this database. Written by the migration itself.')
+ON CONFLICT (setting_key) DO UPDATE SET value = EXCLUDED.value;
+
 -- ============================================================================
 -- END OF SCHEMA
 -- ============================================================================

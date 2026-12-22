@@ -103,7 +103,7 @@ export function PaymentDetailModal({ paymentId, onClose }: { paymentId: string; 
             {p.po_number && <StatusBadge status={`PO ${p.po_number}`} variant="neutral" />}
           </div>
           <dl className="grid grid-cols-1 gap-3 rounded-lg border border-secondary-200 bg-secondary-50 px-3 py-2 text-sm sm:grid-cols-2">
-            <Item label="Project" value={p.project_name} />
+            <Item label="Project" value={`${p.project_name}${p.business_entity ? ` · ${p.business_entity === 'capstone' ? 'Capstone' : 'Blu OnX'}` : ''}`} />
             <Item label="Line" value={`${p.line_name}${p.trade_name ? ` · ${p.trade_name}` : ''}`} />
             <Item label="Pay to" value={p.vendor_name ?? '—'} />
             <Item label="Payment" value={kindLabel(p)} />

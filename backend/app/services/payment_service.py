@@ -74,6 +74,7 @@ def facts(row: dict) -> rules.Payment:
         executive_approved_by=_s(row.get("executive_approved_by")),
         confirmed_by_external=bool(row.get("confirmed_by_external")), routed_to=_s(row.get("routed_to_user_id")),
         variance_created_by=_s(row.get("variance_created_by")),
+        is_land=bool(row.get("land_disbursement_type")),
     )
 
 
@@ -88,11 +89,13 @@ def permissions(row: dict, actor: rules.Approver, pol: rules.Policy) -> dict:
     simple = not row.get("internal_invoice_id") and not row.get("variance_id")
     return {
         "can_approve": open_ and d.allowed,
-        "approve_label": _STEP_LABEL.get(d.step or "", "Approve"),
-        "needs_work_confirmation": d.step == "field",
+        "approve_label": ("Approve (first of two)" if p.is_land and d.step == "field"
+                          else _STEP_LABEL.get(d.step or "", "Approve")),
+        "needs_work_confirmation": d.step == "field" and not p.is_land,
         "approve_blocked_reason": None if d.allowed or not open_ else d.reason,
         "can_reject": rules.can_reject(p, actor),
-        "can_resubmit": row["status"] == "rejected" and simple and bool(actor.roles & rules.CONFIRM_ROLES),
+        "can_resubmit": row["status"] == "rejected" and simple and not p.is_land
+        and bool(actor.roles & rules.CONFIRM_ROLES),
         "can_cancel": row["status"] in (*rules.OPEN, "rejected") and simple
         and (actor.id == str(row.get("requested_by")) or bool(actor.roles & {"project_manager", "admin"})),
         "executive_needed": rules.executive_needed(p, pol),
@@ -266,6 +269,30 @@ def request(db: Client, *, line_id: str, user: dict, kind: str, percent: Decimal
         raise FinancialError(500, "The payment could not be requested.")
     if confirm_now:
         return approve(db, payment_id=str(created["id"]), user=user, note=note, work_confirmed=True)
+    return {"payment": get_payment(db, str(created["id"])), "result": {}}
+
+
+LAND_TYPES = {
+    "earnest_money": "Earnest money",
+    "extension_payment": "Extension payment",
+    "closing_funds": "Closing funds",
+    "closing_costs": "Closing costs",
+}
+
+
+def request_land(db: Client, *, line_id: str, user: dict, kind: str, amount: Decimal, payee: str,
+                 closing_id: str | None, note: str | None) -> dict:
+    """v1.1 (Task 2.3 / 6.1): a land disbursement. Two internal approvals, the second an executive."""
+    line = get_line(db, line_id)
+    _ensure_editable(get_project(db, line["project_id"]))
+    created = first(call_rpc(
+        db, "fn_request_land_disbursement",
+        {"p_line_id": line_id, "p_actor": str(user["user_id"]), "p_type": kind, "p_amount": money(amount),
+         "p_payee": payee.strip(), "p_closing_id": closing_id, "p_note": (note or "").strip() or None},
+        "The land disbursement could not be requested.",
+    ))
+    if not created:
+        raise FinancialError(500, "The land disbursement could not be requested.")
     return {"payment": get_payment(db, str(created["id"])), "result": {}}
 
 

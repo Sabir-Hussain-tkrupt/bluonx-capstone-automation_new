@@ -2,9 +2,13 @@
 
 Who may take the next step on a payment, and where it goes next:
 
-  pending            → the field manager confirms the work is complete.
-                       Internal and within their limit: approved (one approver).
-                       Above their limit, or external: a manager must approve.
+  pending            → the field manager confirms the work is complete. It
+                       never approves on its own (v1.1): a second, different
+                       internal employee always approves — the confirmer's
+                       reports-to manager (or backup / delegate), within that
+                       person's own limit.
+                       Land disbursement: the first internal approver, then
+                       always an executive (two approvals, one an executive).
   awaiting_manager   → a different, internal manager (or the person it was
                        routed to) approves, within their own limit if they
                        have one.
@@ -54,6 +58,7 @@ class Payment:
     confirmed_by_external: bool = False
     routed_to: str | None = None
     variance_created_by: str | None = None
+    is_land: bool = False  # a land disbursement (earnest money, extension, closing funds / costs)
 
 
 @dataclass(frozen=True)
@@ -73,6 +78,8 @@ def effective_limit(a: Approver, policy: Policy) -> Decimal | None:
 
 
 def executive_needed(p: Payment, policy: Policy) -> bool:
+    if p.is_land:
+        return True
     return policy.executive_threshold is not None and p.gross > policy.executive_threshold
 
 
@@ -87,14 +94,12 @@ def decide(p: Payment, actor: Approver, policy: Policy) -> Decision:
     if p.status == "pending":
         if not actor.roles & CONFIRM_ROLES:
             return _no("Only a field manager, project manager, executive or admin can confirm the work.")
-        if not actor.is_employee:
-            return Decision(True, "field", "awaiting_manager", route_to_manager=True)
-        limit = effective_limit(actor, policy)
-        if limit is not None and p.gross > limit:
-            return Decision(True, "field", "awaiting_manager", route_to_manager=True)
-        if executive_needed(p, policy):
+        if p.is_land:
+            if not actor.is_employee:
+                return _no("Only internal employees can approve a land disbursement.")
             return Decision(True, "field", "awaiting_executive")
-        return Decision(True, "field", "approved")
+        # v1.1: a second internal employee always approves.
+        return Decision(True, "field", "awaiting_manager", route_to_manager=True)
 
     if p.status == "awaiting_manager":
         if not actor.is_employee:

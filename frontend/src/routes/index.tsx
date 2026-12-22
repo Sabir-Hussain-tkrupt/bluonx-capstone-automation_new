@@ -45,6 +45,7 @@ import { CashFlowPage } from '@/features/cash-flow/pages/CashFlowPage';
 import { OwnerDashboardPage } from '@/features/owner/pages/OwnerDashboardPage';
 import { OwnerProjectPage } from '@/features/owner/pages/OwnerProjectPage';
 import { VendorProgressPortalPage } from '@/features/vendor-progress/pages/VendorProgressPortalPage';
+import { SharedDocumentsPage } from '@/features/projects/pages/SharedDocumentsPage';
 import { VendorProgressLinkPage } from '@/features/vendor-progress/pages/VendorProgressLinkPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { UnauthorizedPage } from '@/pages/UnauthorizedPage';
@@ -195,6 +196,7 @@ export function AppRoutes() {
         <Route path={ROUTES.PORTAL_LANDING} element={<MagicLinkLandingPage />} />
         <Route path={ROUTES.PORTAL_MILESTONE_LANDING} element={<MilestoneLandingPage />} />
         <Route path={ROUTES.PORTAL_PROGRESS} element={<VendorProgressPortalPage />} />
+        <Route path={ROUTES.PORTAL_SHARED_DOCUMENTS} element={<SharedDocumentsPage />} />
         <Route path={ROUTES.PORTAL_PROGRESS_REQUEST} element={<VendorProgressLinkPage />} />
         <Route element={<VendorPortalGuard />}>
           <Route path={ROUTES.PORTAL_REVISION} element={<RevisionLandingPage />} />

@@ -134,7 +134,7 @@ async def _submission(
 async def _after_submit(db: Client, email: EmailService, report: dict) -> None:
     contract = await run_in_threadpool(svc.contract_row, db, str(report["contract_id"]))
     await notify.after_submit(db, email, report=report, contract=contract)
-    await financial_health_service.after_change(db, report["project_id"], email)
+    await financial_health_service.after_change_background(db, report["project_id"], email)
 
 
 # ── Staff ───────────────────────────────────────────────────────────────────
@@ -257,7 +257,7 @@ async def review_progress(
         await payment_notifications.after_step(db, email, pa=payment, actor=user)
         report = await run_in_threadpool(svc.get_report, db, str(report_id))
     await notify.after_review(db, email, report=report, contract=contract)
-    await financial_health_service.after_change(db, report["project_id"], email)
+    await financial_health_service.after_change_background(db, report["project_id"], email)
     return {"report": report, "payment": payment}
 
 

@@ -144,6 +144,9 @@ class LandClosingCreate(BluOnXBase):
     amount: Money
     planned_closing_date: date
     notes: str | None = None
+    # v1.1 (Task 1.2 / 2.3): from the settlement statement.
+    actual_closing_cost: Decimal | None = Field(default=None, ge=0, max_digits=15, decimal_places=2)
+    settlement_reference: str | None = Field(default=None, max_length=255)
 
     _money = field_validator("amount")(_check_money)
 
@@ -155,8 +158,29 @@ class LandClosingUpdate(BluOnXBase):
     actual_closing_date: date | None = None
     status: Literal["planned", "closed", "cancelled"] | None = None
     notes: str | None = None
+    actual_closing_cost: Decimal | None = Field(default=None, ge=0, max_digits=15, decimal_places=2)
+    settlement_reference: str | None = Field(default=None, max_length=255)
 
     _money = field_validator("amount")(_check_money)
+
+
+class LandCriticalDateCreate(BluOnXBase):
+    """v1.1 (Task 2.3 / feedback 4.5): a date in the land contract with reminders."""
+
+    kind: Literal["due_diligence_end", "earnest_money_nonrefundable", "extension_deadline", "closing", "other"]
+    label: str | None = Field(default=None, max_length=255)
+    due_date: date
+    amount: Decimal | None = Field(default=None, ge=0, max_digits=15, decimal_places=2)
+    notes: str | None = Field(default=None, max_length=4000)
+
+
+class LandCriticalDateUpdate(BluOnXBase):
+    kind: Literal["due_diligence_end", "earnest_money_nonrefundable", "extension_deadline", "closing", "other"] | None = None
+    label: str | None = Field(default=None, max_length=255)
+    due_date: date | None = None
+    amount: Decimal | None = Field(default=None, ge=0, max_digits=15, decimal_places=2)
+    notes: str | None = Field(default=None, max_length=4000)
+    completed: bool | None = None
 
 
 class LandClosingResponse(BluOnXBase):
@@ -170,6 +194,8 @@ class LandClosingResponse(BluOnXBase):
     actual_closing_date: date | None = None
     status: str
     notes: str | None = None
+    actual_closing_cost: Decimal | None = None
+    settlement_reference: str | None = None
 
 
 # ── Budget templates ─────────────────────────────────────────────────────────
