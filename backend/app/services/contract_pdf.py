@@ -16,6 +16,7 @@ onto these strings, so the PDF and the envelope stay in lock-step.
 from __future__ import annotations
 
 import io
+import re
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -217,6 +218,17 @@ def render_terms_text(context: dict) -> str:
     )
 
 
+def _split_para_blocks(text: str) -> list[str]:
+    """Split a block so every `<para ...>` starts its own Paragraph.
+
+    reportlab wraps each Paragraph in its own <para>, so a <para> tag after other
+    text (e.g. "5. PAYMENT TERMS <para ...>billing terms</para>") nests and
+    crashes the parser. Text before such a tag becomes a paragraph of its own.
+    """
+    parts = [p.strip() for p in re.split(r"(?=<para\b)", text)]
+    return [p for p in parts if p]
+
+
 def build_contract_pdf(context: dict) -> bytes:
     """Render the contract PDF and return its bytes (starts with b"%PDF").
 
@@ -290,11 +302,9 @@ def build_contract_pdf(context: dict) -> bytes:
     # blank-line-separated block so reportlab wraps it cleanly.
     terms = render_terms_text(context)
     for block in terms.split("\n\n"):
-        text = block.strip().replace("\n", " ")
-        if not text:
-            continue
-        flow.append(Paragraph(text, body))
-        flow.append(Spacer(1, 8))
+        for text in _split_para_blocks(block.strip().replace("\n", " ")):
+            flow.append(Paragraph(text, body))
+            flow.append(Spacer(1, 8))
 
     flow.append(Spacer(1, 24))
     flow.append(Paragraph("SIGNATURES", styles["Heading2"]))
