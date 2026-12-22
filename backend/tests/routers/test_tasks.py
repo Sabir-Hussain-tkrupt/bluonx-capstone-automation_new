@@ -175,17 +175,21 @@ class FakeDB:
         rows = [r for r in self.tables[q._table] if _matches(r, q._filters)]
 
         if q._op == "insert":
-            new = {
-                "id": str(uuid4()),
-                "description": None,
-                "budget_estimate": None,
-                "deleted_at": None,
-                "created_at": "2026-01-01T00:00:00Z",
-                "updated_at": "2026-01-01T00:00:00Z",
-                **q._payload,
-            }
-            self.tables[q._table].append(new)
-            return _Result([new])
+            payloads = q._payload if isinstance(q._payload, list) else [q._payload]
+            created = []
+            for payload in payloads:
+                new = {
+                    "id": str(uuid4()),
+                    "description": None,
+                    "budget_estimate": None,
+                    "deleted_at": None,
+                    "created_at": "2026-01-01T00:00:00Z",
+                    "updated_at": "2026-01-01T00:00:00Z",
+                    **payload,
+                }
+                self.tables[q._table].append(new)
+                created.append(new)
+            return _Result(created)
 
         if q._op == "update":
             for r in rows:
@@ -439,3 +443,26 @@ class TestReorderTasks:
         by_id = {t["id"]: t["sort_order"] for t in fake.tables["tasks"]}
         assert by_id[t1["id"]] == 2
         assert by_id[t2["id"]] == 1
+
+
+class TestDefaultTasks:
+    """A template whose trade later got subtrades is skipped, not a failed batch."""
+
+    def test_skips_template_on_parent_trade_and_adds_the_rest(self, client_with):
+        sub = str(uuid4())
+        fake = FakeDB(projects=[_project()], trades=_trades() + [
+            {"id": sub, "name": "Civil engineering", "phase": "both", "is_active": True, "parent_trade_id": TRADE_BOTH},
+        ])
+        fake.tables["task_templates"] = [
+            {"id": str(uuid4()), "name": "Engineering", "trade_id": TRADE_BOTH, "phase": "development",
+             "bid_type": "competitive", "budget_estimate": 0, "sort_order": 1, "is_active": True, "deleted_at": None},
+            {"id": str(uuid4()), "name": "Grading", "trade_id": TRADE_DEV, "phase": "development",
+             "bid_type": "competitive", "budget_estimate": 0, "sort_order": 2, "is_active": True, "deleted_at": None},
+        ]
+        resp = client_with(fake).post(f"{BASE}/default")
+        assert resp.status_code == 201, resp.text
+        body = resp.json()
+        assert body["created_count"] == 1
+        assert body["needs_subtrade"] == ["Engineering"]
+        assert "Task Templates" in body["message"]
+        assert [t["name"] for t in fake.tables["tasks"]] == ["Grading"]

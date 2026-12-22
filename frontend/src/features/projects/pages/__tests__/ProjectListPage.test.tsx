@@ -93,6 +93,7 @@ describe('ProjectListPage create form', () => {
     const dialog = screen.getByRole('dialog');
     const nameInput = dialog.querySelector<HTMLInputElement>('input[name="name"]')!;
     await userEvent.type(nameInput, 'Riverside Grading');
+    await userEvent.selectOptions(dialog.querySelector<HTMLSelectElement>('select[name="business_entity"]')!, 'capstone');
     await userEvent.click(screen.getByRole('button', { name: 'Create Project' }));
 
     expect(createMutateMock).toHaveBeenCalled();

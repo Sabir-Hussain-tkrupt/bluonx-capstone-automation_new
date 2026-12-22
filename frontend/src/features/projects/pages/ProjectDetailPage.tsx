@@ -34,6 +34,8 @@ import {
 } from '@/features/projects/hooks/useProjectDocuments';
 import { ProjectForm } from '@/features/projects/components/ProjectForm';
 import { ProjectDocumentUpload } from '@/features/projects/components/ProjectDocumentUpload';
+import { SendDocumentsModal } from '@/features/projects/components/SendDocumentsModal';
+import { SentDocumentsList } from '@/features/projects/components/SentDocumentsList';
 import type { StatusVariant } from '@/components/ui/types';
 import { formatCurrency, formatDateOnly } from '@/lib/format';
 import { errorMessage, isApiError } from '@/lib/api';
@@ -87,9 +89,11 @@ export function ProjectDetailPage() {
 
   // Invoices are for field managers, PMs and finance (admins always).
   const canSeeInvoices = useHasRole('field_manager', 'finance', 'project_manager');
+  const canSendDocs = useHasRole('project_manager', 'field_manager', 'executive');
   const [activeTab, setActiveTab] = useTabParam(TAB_IDS);
   const [showEditForm, setShowEditForm] = useState(false);
   const [showUploadDoc, setShowUploadDoc] = useState(false);
+  const [showSendDocs, setShowSendDocs] = useState(false);
   // One dialog for all three destructive actions, so their confirmations
   // cannot drift apart. Document delete used to fire with no confirmation.
   const [pending, setPending] = useState<PendingAction>(null);
@@ -241,6 +245,9 @@ export function ProjectDetailPage() {
           <h1 className="truncate text-xl font-semibold text-secondary-900 sm:text-2xl">{project.name}</h1>
           <div className="mt-1 flex flex-wrap items-center gap-2">
             <StatusBadge status={project.status} variant={statusVariantMap[project.status] ?? 'neutral'} />
+            {project.business_entity
+              ? <StatusBadge status={project.business_entity === 'bluonx' ? 'Blu OnX' : 'Capstone'} variant="info" />
+              : <StatusBadge status="Business entity not set" variant="warning" />}
             {isArchived && <StatusBadge status="archived" variant="neutral" />}
           </div>
         </div>
@@ -307,8 +314,8 @@ export function ProjectDetailPage() {
 
       {project.status === 'on_hold' && !isArchived && (
         <Alert variant="warning" title="This project is on hold">
-          New bid packages, awards, approvals and payments are blocked until the hold is lifted. A financial hold is
-          lifted on the Budget tab.
+          New bid packages, awards and variances are blocked until the hold is lifted. Payments for completed work
+          continue. A financial hold is lifted on the Budget tab.
         </Alert>
       )}
 
@@ -373,7 +380,10 @@ export function ProjectDetailPage() {
         {activeTab === 'documents' && (
           <div className="space-y-4">
             {!isArchived && (
-              <div className="flex justify-end">
+              <div className="flex justify-end gap-2">
+                {canSendDocs && (
+                  <Button size="sm" variant="outline" onClick={() => setShowSendDocs(true)}>Send documents</Button>
+                )}
                 <Button size="sm" onClick={() => setShowUploadDoc(true)}>+ Upload Document</Button>
               </div>
             )}
@@ -396,11 +406,20 @@ export function ProjectDetailPage() {
               isDownloading={downloadingId}
               emptyMessage="No documents uploaded yet. Upload civil plans, drawings, specs, or site photos."
             />
+            <SentDocumentsList projectId={id!} canSend={canSendDocs && !isArchived} />
             <ProjectDocumentUpload
               projectId={id!}
               isOpen={showUploadDoc}
               onClose={() => setShowUploadDoc(false)}
             />
+            {showSendDocs && (
+              <SendDocumentsModal
+                projectId={id!}
+                projectName={project.name}
+                documents={projectDocuments}
+                onClose={() => setShowSendDocs(false)}
+              />
+            )}
           </div>
         )}
       </Tabs>

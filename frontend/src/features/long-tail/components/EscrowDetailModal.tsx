@@ -28,11 +28,11 @@ export function EscrowDetailModal({ escrowId, readOnly = false, onClose }: { esc
   const e = query.data;
   if (editing && e) return <EscrowFormModal projectId={e.project_id} escrow={e} onClose={() => setEditing(false)} />;
   return (
-    <Modal isOpen onClose={onClose} title={e?.name ?? 'Escrow'} size="lg">
+    <Modal isOpen onClose={onClose} title={e?.name ?? ''} size="lg">
       {query.isLoading ? (
         <Skeleton height="300px" />
       ) : !e ? (
-        <Alert variant="danger" title="Could not load the escrow">{errorMessage(query.error, 'Please try again.')}</Alert>
+        <Alert variant="danger" title="Could not load it">{errorMessage(query.error, 'Please try again.')}</Alert>
       ) : (
         <Body e={e} readOnly={readOnly} onEdit={() => setEditing(true)} />
       )}
@@ -64,16 +64,16 @@ function Body({ e, readOnly, onEdit }: { e: EscrowDetail; readOnly: boolean; onE
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <StatusBadge status={escrowStatusLabel(e.status, e.beneficiary)} variant={ESCROW_STATUS[e.status].variant} />
-        <StatusBadge status={e.security_form === 'bond' ? 'Bond' : 'Cash posted'} variant="neutral" />
+        {!hoa && <StatusBadge status={e.security_form === 'bond' ? 'Bond' : 'Cash posted'} variant="neutral" />}
         <span className="text-sm text-secondary-600">
           To the {BENEFICIARY_LABELS[e.beneficiary]} for {e.covered_areas.join(', ')}
         </span>
       </div>
 
       <dl className="grid grid-cols-2 gap-3 rounded-lg border border-secondary-200 bg-secondary-50 px-3 py-2 text-sm md:grid-cols-3">
-        <Item label="Value of the works" value={formatMoney(e.secured_amount)} />
-        <Item label="Cost 1: premium line" value={formatMoney(e.premium_line_amount)} />
-        <Item label="Cost 2: repairs line" value={formatMoney(e.repair_line_amount)} />
+        <Item label={hoa ? 'Cash posted with the HOA' : 'Value of the works'} value={formatMoney(e.secured_amount)} />
+        {!hoa && <Item label="Cost 1: premium line" value={formatMoney(e.premium_line_amount)} />}
+        <Item label={hoa ? 'Repairs line' : 'Cost 2: repairs line'} value={formatMoney(e.repair_line_amount)} />
         {e.security_form === 'bond' && <Item label="Holder" value={e.holder_name ?? '—'} />}
         {e.security_form === 'bond' && <Item label="Bond expires" value={formatDateOnly(e.bond_expiry_date)} />}
         <Item label="Repair estimate" value={`${formatMoney(e.repair_estimate)}${e.jurisdiction_name ? ` (${e.jurisdiction_name})` : ''}`} />

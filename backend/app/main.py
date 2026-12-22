@@ -37,6 +37,7 @@ from app.routers import (
     cash_flow,
     owner,
     vendor_progress,
+    document_shares,
     contract_signers,
     contracts,
     docusign_health,
@@ -171,6 +172,7 @@ app.include_router(long_tail.router, prefix=_v1, tags=["Long-tail"])
 app.include_router(cash_flow.router, prefix=_v1, tags=["Cash flow"])
 app.include_router(owner.router, prefix=_v1, tags=["Owner dashboard"])
 app.include_router(vendor_progress.router, prefix=_v1, tags=["Vendor progress"])
+app.include_router(document_shares.router, prefix=_v1, tags=["Sent documents"])
 app.include_router(budget_templates.router, prefix=_v1, tags=["Budget Templates"])
 app.include_router(internal_invoices.router, prefix=_v1, tags=["Internal Invoices"])
 app.include_router(project_notes.router, prefix=_v1, tags=["Project Notes"])

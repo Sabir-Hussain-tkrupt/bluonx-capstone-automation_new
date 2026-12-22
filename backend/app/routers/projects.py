@@ -78,6 +78,7 @@ async def list_projects(
     search: str | None = Query(default=None, description="Search by project name"),
     project_status: str | None = Query(default=None, alias="status", description="Filter by status"),
     state: str | None = Query(default=None, max_length=50, description="Filter by US state (code or name, e.g. MO or Missouri)"),
+    business_entity: str | None = Query(default=None, pattern="^(bluonx|capstone|none)$", description="Filter by business entity; none = not classified"),
     include_archived: bool = Query(default=False, description="Include archived projects (hidden by default)"),
     archived_only: bool = Query(default=False, description="Return only archived projects (overrides include_archived)"),
     sort_by: str = Query(default="name", description="Column to sort by"),
@@ -110,11 +111,15 @@ async def list_projects(
             q = q.eq("status", project_status)
         if state:
             q = apply_state_filter(q, state)
+        if business_entity == "none":
+            q = q.is_("business_entity", "null")
+        elif business_entity:
+            q = q.eq("business_entity", business_entity)
         return q
 
     # Sorting (allow-list; unknown columns fall back to a safe default)
     allowed_sort_columns = {
-        "name", "city", "status", "budget", "start_date", "created_at",
+        "name", "city", "status", "budget", "start_date", "created_at", "business_entity",
     }
     if sort_by not in allowed_sort_columns:
         sort_by = "name"
@@ -315,7 +320,7 @@ async def update_project(
 
     # Closing or reopening a project changes whether its guardrails apply.
     if "status" in update_data and update_data["status"] != existing.get("status"):
-        await financial_health_service.after_change(db, project_id)
+        await financial_health_service.after_change_background(db, project_id)
 
     return {**response.data[0], "geocode_warning": geocode_warning}
 

@@ -33,6 +33,7 @@ export function LongTailTab({ projectId, readOnly = false }: { projectId: string
   const { data: jurisdictions = [] } = useJurisdictions();
   const [open, setOpen] = useState<Open>(null);
   const [showClosed, setShowClosed] = useState(false);
+  const [showClosedHoa, setShowClosedHoa] = useState(false);
 
   if (query.isLoading) return <Skeleton height="400px" />;
   if (query.isError || !query.data) {
@@ -42,9 +43,9 @@ export function LongTailTab({ projectId, readOnly = false }: { projectId: string
   const can = { ...o.permissions };
   if (readOnly) Object.keys(can).forEach((k) => ((can as Record<string, boolean>)[k] = false));
   const noBudget = o.budget_status === 'none';
-  const escrows = o.escrows.filter((e) => showClosed || !['released', 'cancelled'].includes(e.status));
-  const govEscrows = escrows.filter((e) => e.beneficiary !== 'hoa');
-  const hoaEscrows = escrows.filter((e) => e.beneficiary === 'hoa');
+  const isOpen = (e: Escrow) => !['released', 'cancelled'].includes(e.status);
+  const govEscrows = o.escrows.filter((e) => e.beneficiary !== 'hoa' && (showClosed || isOpen(e)));
+  const hoaEscrows = o.escrows.filter((e) => e.beneficiary === 'hoa' && (showClosedHoa || isOpen(e)));
   const taxes = o.taxes.filter((t) => showClosed || !['sent_to_finance', 'cancelled'].includes(t.status));
 
   return (
@@ -58,7 +59,7 @@ export function LongTailTab({ projectId, readOnly = false }: { projectId: string
           accent={o.totals.below_reserve ? 'warning' : 'info'} meta="Kept in contingency. Set on the Budget tab → Contingency health → Setup." />
         <StatCard label="Contingency remaining" value={formatMoney(o.totals.contingency)} accent={o.totals.below_reserve ? 'warning' : 'success'}
           meta={o.totals.below_reserve ? 'Below the reserve: an alert is raised.' : 'Above the reserve.'} />
-        <StatCard label="Cash posted in escrows" value={formatMoney(o.totals.cash_posted)}
+        <StatCard label="Cash posted (escrows & HOA)" value={formatMoney(o.totals.cash_posted)}
           meta={toCents(o.totals.tax_increase) > 0 ? `Taxes billed ${formatMoney(o.totals.tax_increase)} over estimate` : 'Comes back when released'} />
       </div>
 
@@ -84,16 +85,21 @@ export function LongTailTab({ projectId, readOnly = false }: { projectId: string
 
       <Card
         title="HOA"
-        subtitle="Landscaping, trails, common areas and benches handed to the HOA, guaranteed by cash or a bond until it signs off."
+        subtitle="Landscaping, trails, common areas and benches handed to the HOA. Cash is posted with the HOA and comes back when it signs off."
         padding="md"
-        actions={can.manage_escrows && !noBudget && (
-          <Button size="sm" leftIcon={<Plus className="h-4 w-4" />} onClick={() => setOpen({ kind: 'new_escrow', hoa: true })}>New HOA escrow</Button>
-        )}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="ghost" onClick={() => setShowClosedHoa((v) => !v)}>{showClosedHoa ? 'Hide closed' : 'Show closed'}</Button>
+            {can.manage_escrows && !noBudget && (
+              <Button size="sm" leftIcon={<Plus className="h-4 w-4" />} onClick={() => setOpen({ kind: 'new_escrow', hoa: true })}>New HOA</Button>
+            )}
+          </div>
+        }
       >
         {hoaEscrows.length === 0 ? (
-          <EmptyState title="No HOA escrows" description="Landscaping, trails, common areas and benches handed to the HOA." />
+          <EmptyState title="Nothing with the HOA yet" description="Landscaping, trails, common areas and benches handed to the HOA." />
         ) : (
-          <EscrowTable escrows={hoaEscrows} onOpen={(id) => setOpen({ kind: 'escrow', id })} />
+          <EscrowTable hoa escrows={hoaEscrows} onOpen={(id) => setOpen({ kind: 'escrow', id })} />
         )}
       </Card>
 
@@ -179,16 +185,16 @@ export function LongTailTab({ projectId, readOnly = false }: { projectId: string
   );
 }
 
-function EscrowTable({ escrows, onOpen }: { escrows: Escrow[]; onOpen: (id: string) => void }) {
+function EscrowTable({ escrows, hoa = false, onOpen }: { escrows: Escrow[]; hoa?: boolean; onOpen: (id: string) => void }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-sm">
         <thead>
           <tr className="border-b border-secondary-200 bg-secondary-50">
-            <th className={TH}>Escrow</th>
-            <th className={`${TH} hidden md:table-cell`}>Posted as</th>
-            <th className={`${TH} text-right`}>Works</th>
-            <th className={`${TH} text-right`}>Premium</th>
+            <th className={TH}>{hoa ? 'HOA' : 'Escrow'}</th>
+            {!hoa && <th className={`${TH} hidden md:table-cell`}>Posted as</th>}
+            <th className={`${TH} text-right`}>{hoa ? 'Cash posted' : 'Works'}</th>
+            {!hoa && <th className={`${TH} text-right`}>Premium</th>}
             <th className={`${TH} text-right`}>Repairs</th>
             <th className={TH}>Status</th>
           </tr>
@@ -201,12 +207,17 @@ function EscrowTable({ escrows, onOpen }: { escrows: Escrow[]; onOpen: (id: stri
                   onClick={() => onOpen(e.id)}>{e.name}</button>
                 <div className="text-xs text-secondary-500">{e.beneficiary === 'hoa' ? '' : `${BENEFICIARY_LABELS[e.beneficiary]}: `}{e.covered_areas.join(', ')}</div>
               </td>
-              <td className="hidden px-4 py-3 text-secondary-700 md:table-cell">
-                {e.security_form === 'bond' ? `Bond · ${e.holder_name ?? ''}` : 'Cash'}
-                {e.bond_expiry_date && <div className="text-xs text-secondary-500">Expires {formatDateOnly(e.bond_expiry_date)}</div>}
+              {!hoa && (
+                <td className="hidden px-4 py-3 text-secondary-700 md:table-cell">
+                  {e.security_form === 'bond' ? `Bond · ${e.holder_name ?? ''}` : 'Cash'}
+                  {e.bond_expiry_date && <div className="text-xs text-secondary-500">Expires {formatDateOnly(e.bond_expiry_date)}</div>}
+                </td>
+              )}
+              <td className="px-4 py-3 text-right tabular-nums">
+                {formatMoney(e.secured_amount)}
+                {hoa && e.security_form === 'bond' && <div className="text-xs text-warning-700">Set up as a bond: edit to change to cash</div>}
               </td>
-              <td className="px-4 py-3 text-right tabular-nums">{formatMoney(e.secured_amount)}</td>
-              <td className="px-4 py-3 text-right tabular-nums">{formatMoney(e.premium_line_amount)}</td>
+              {!hoa && <td className="px-4 py-3 text-right tabular-nums">{formatMoney(e.premium_line_amount)}</td>}
               <td className="px-4 py-3 text-right tabular-nums">
                 {formatMoney(e.repair_line_amount)}
                 {e.open_defects > 0 && <div className="text-xs text-warning-700">{e.open_defects} open defect(s)</div>}

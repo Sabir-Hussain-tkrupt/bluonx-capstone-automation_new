@@ -33,6 +33,7 @@ import { BudgetLineFormModal } from './BudgetLineFormModal';
 import { BudgetSummaryCards } from './BudgetSummaryCards';
 import { BudgetTable } from './BudgetTable';
 import { LandClosingsModal } from './LandClosingsModal';
+import { LandPaymentModal } from './LandPaymentModal';
 import { ContingencyLedger } from '@/features/contingency/components/ContingencyLedger';
 import { ContingencyPanel } from '@/features/contingency/components/ContingencyPanel';
 import { HealthPanel } from '@/features/financial-health/components/HealthPanel';
@@ -62,6 +63,7 @@ export function BudgetTab({ projectId, readOnly = false }: BudgetTabProps) {
   const canEdit = isAdmin && !readOnly;
   const canCreateVariance = useHasRole('field_manager', 'project_manager') && !readOnly;
   const canPay = useHasRole('field_manager', 'project_manager', 'executive') && !readOnly;
+  const canEditLandDates = useHasRole('project_manager') && !readOnly;
 
   const summaryQuery = useBudgetSummary(projectId);
   const linesQuery = useBudgetLines(projectId);
@@ -86,6 +88,7 @@ export function BudgetTab({ projectId, readOnly = false }: BudgetTabProps) {
   const [payLine, setPayLine] = useState<BudgetLine | null>(null);
   const [termsLine, setTermsLine] = useState<BudgetLine | null>(null);
   const [closingsLine, setClosingsLine] = useState<BudgetLine | null>(null);
+  const [landPayLine, setLandPayLine] = useState<BudgetLine | null>(null);
   const [removeTarget, setRemoveTarget] = useState<BudgetLine | null>(null);
   const [exporting, setExporting] = useState(false);
 
@@ -414,6 +417,7 @@ export function BudgetTab({ projectId, readOnly = false }: BudgetTabProps) {
               onAddVariance: setVarianceParent,
               onOpenVariance: setOpenVarianceId,
               onPay: setPayLine,
+              onLandPay: setLandPayLine,
               onContractTerms: setTermsLine,
             }}
           />
@@ -435,7 +439,9 @@ export function BudgetTab({ projectId, readOnly = false }: BudgetTabProps) {
         parentLine={formState?.parent ?? null}
       />
 
-      <LandClosingsModal projectId={projectId} line={closingsLine} canEdit={canEdit} onClose={() => setClosingsLine(null)} />
+      <LandClosingsModal projectId={projectId} line={closingsLine} canEdit={canEdit} canEditDates={canEditLandDates}
+        onClose={() => setClosingsLine(null)} />
+      {landPayLine && <LandPaymentModal key={landPayLine.id} projectId={projectId} line={landPayLine} onClose={() => setLandPayLine(null)} />}
 
       {varianceParent && (
         <VarianceFormModal

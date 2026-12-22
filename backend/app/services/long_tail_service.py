@@ -207,13 +207,22 @@ def update_tax(db: Client, *, tax_id: str, payload, actor_id: str) -> dict:
     return {"project_id": resp.data["project_id"]}
 
 
-def set_sold_portion(db: Client, *, project_id: str, percent: Decimal, from_year: int | None, actor_id: str) -> int:
+def set_sold_portion(db: Client, *, project_id: str, percent: Decimal, from_year: int | None, actor_id: str,
+                     parcel_acres: Decimal | None = None, sold_acres: Decimal | None = None) -> int:
     _ensure_editable(get_project(db, project_id))
-    return call_rpc(
+    n = call_rpc(
         db, "fn_set_tax_sold_portion",
         {"p_project": project_id, "p_actor": str(actor_id), "p_percent": money(percent), "p_from_year": from_year},
         "The sold portion could not be saved.",
     ) or 0
+    if parcel_acres is not None:
+        # v1.1: keep the acres the % came from on the same open instalments.
+        q = (db.table("property_taxes").update({"parcel_acres": str(parcel_acres), "sold_acres": str(sold_acres)})
+             .eq("project_id", project_id).in_("status", ["estimated", "billed"]))
+        if from_year:
+            q = q.gte("tax_year", from_year)
+        q.execute()
+    return n
 
 
 # ── 7.5 Long-tail view ──────────────────────────────────────────────────────

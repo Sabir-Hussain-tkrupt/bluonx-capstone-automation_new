@@ -210,7 +210,7 @@ async def decide_top_up(
         )
     except FinancialError as exc:
         raise _http(exc) from exc
-    await financial_health_service.after_change(db, bucket["project_id"], email_service)
+    await financial_health_service.after_change_background(db, bucket["project_id"], email_service)
     await contingency_notifications.top_up_decided(db, email_service, bucket=bucket, approver=user)
     return bucket
 
@@ -254,4 +254,7 @@ async def update_contingency_settings(
     escalation = changes.get("bidding_escalation_percent")
     if target is not None and escalation is not None and escalation > target:
         raise HTTPException(status_code=422, detail="The escalation % must not be above the target %.")
+    watch, at_risk = changes.get("status_watch_points"), changes.get("status_at_risk_points")
+    if watch is not None and at_risk is not None and watch > at_risk:
+        raise HTTPException(status_code=422, detail="The Watch points must not be above the At risk points.")
     return await run_in_threadpool(contingency_service.update_settings, db, changes, user["user_id"])

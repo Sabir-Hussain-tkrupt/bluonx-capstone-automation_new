@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from postgrest.exceptions import APIError
@@ -83,14 +84,9 @@ def save_snapshot(db: Client, project_id: str, row: dict, data: fh.HealthInput, 
     """Phase 9: the owner dashboard reads this, so its status always matches the alerts."""
     try:
         active = {c.type for c in r.checks if c.active}
-        live_alerts = (
-            db.table("financial_alerts").select("alert_type, status").eq("project_id", str(project_id))
-            .in_("alert_type", list(fh.ALERT_TYPES)).in_("status", ["open", "acknowledged", "proceed_approved", "on_hold"])
-            .execute()
-        ).data or []
-        approved = {a["alert_type"] for a in live_alerts if a["status"] == "proceed_approved"}
         status = fh.owner_status(live=data.live, on_hold=row.get("status") == "on_hold", active=active,
-                                 proceed_approved=approved)
+                                 gap_points=fh.gap(r), watch_points=data.watch_points,
+                                 at_risk_points=data.at_risk_points)
         db.table("project_health_snapshots").upsert({
             "project_id": str(project_id), "status": status, "active_checks": sorted(active),
             "contingency_left_pct": fh.pct_out(r.contingency_left_pct), "work_left_pct": fh.pct_out(r.work_left_pct),
@@ -116,6 +112,21 @@ async def after_change(db: Client, project_id: Any, email_service: Any = None) -
             await notify.send_new(db, email_service or notify.email_service(db), alert_ids=opened)
     except Exception:  # noqa: BLE001 - the daily sweep repeats both steps
         logger.exception("Financial health: recalculation failed for project %s", project_id)
+
+
+async def after_change_background(db: Client, project_id: Any, email_service: Any = None) -> None:
+    """v1.1 (speed): start the cash-flow and health recalculation and return at once.
+
+    Budget, variance, payment and long-tail saves used to wait for both (dozens
+    of queries) before answering, which made every edit feel slow. The health
+    panel computes its figures live when it is read, so only the alerts and the
+    owner snapshot follow a moment later. Errors are logged by after_change.
+    """
+    if not project_id:
+        return
+    task = asyncio.get_running_loop().create_task(after_change(db, project_id, email_service))
+    _background.add(task)
+    task.add_done_callback(_background.discard)
 
 
 def after_change_soon(db: Client, project_id: Any) -> None:
@@ -181,10 +192,16 @@ def _team(db: Client) -> list[dict]:
 
 
 def overview(db: Client, project_id: str, user: dict) -> dict:
-    row = inputs(db, project_id)
+    # v1.1 (speed): the four reads do not depend on each other, so run them
+    # together instead of one after another (the Budget tab waits on this).
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        f_row = pool.submit(inputs, db, project_id)
+        f_alerts = pool.submit(list_alerts, db, project_id=project_id, live_only=True)
+        f_project = pool.submit(get_project, db, project_id)
+        f_team = pool.submit(_team, db)
+        row, alerts, project, team = f_row.result(), f_alerts.result(), f_project.result(), f_team.result()
     data = fh.from_row(row)
     r = fh.calculate(data)
-    alerts = list_alerts(db, project_id=project_id, live_only=True)
     manager = can_manage(user)
     return {
         "project_id": project_id,
@@ -211,9 +228,9 @@ def overview(db: Client, project_id: str, user: dict) -> dict:
         "reserve": None if data.reserve is None else str(fh.cents(data.reserve)),
         "near_zero_percent": str(data.near_zero_percent),
         "manager_id": row.get("manager_id"),
-        "business_entity": (get_project(db, project_id) or {}).get("business_entity"),
+        "business_entity": (project or {}).get("business_entity"),
         "field_manager_id": row.get("field_manager_id"),
-        "team": _team(db),
+        "team": team,
         "alerts": alerts,
         "financial_hold": any(a["status"] == "on_hold" for a in alerts),
         "permissions": {

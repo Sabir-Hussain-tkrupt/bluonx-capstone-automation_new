@@ -20,6 +20,7 @@ export function PeriodTable({ periods, onSelect }: { periods: CashPeriod[]; onSe
             <th className={`${TH} text-right`}>Cash out</th>
             <th className={`${TH} text-right`}>Deposits</th>
             <th className={`${TH} text-right`}>Closings</th>
+            <th className={`${TH} text-right`}>Reimb. / credits</th>
             {hasEscrowIn && <th className={`${TH} text-right`}>Escrow back</th>}
             <th className={`${TH} text-right`}>Cash in</th>
             <th className={`${TH} text-right`}>Net</th>
@@ -38,6 +39,7 @@ export function PeriodTable({ periods, onSelect }: { periods: CashPeriod[]; onSe
               <td className={`${TD} font-medium text-danger-700`}>{formatMoney(p.total_out)}</td>
               <td className={TD}>{formatMoney(p.in.deposits ?? 0)}</td>
               <td className={TD}>{formatMoney(p.in.closings ?? 0)}</td>
+              <td className={TD}>{formatMoney(p.in.reimbursements ?? 0)}</td>
               {hasEscrowIn && <td className={TD}>{formatMoney(p.in.land ?? 0)}</td>}
               <td className={`${TD} font-medium text-success-700`}>{formatMoney(p.total_in)}</td>
               <td className={`${TD} font-semibold ${Number(p.net) < 0 ? 'text-danger-700' : 'text-secondary-900'}`}>{formatMoney(p.net)}</td>

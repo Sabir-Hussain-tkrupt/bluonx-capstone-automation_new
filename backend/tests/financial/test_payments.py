@@ -29,8 +29,20 @@ def pay(status="pending", gross="1000", **kw) -> r.Payment:
 # ── First step: the field manager ───────────────────────────────────────────
 
 
-def test_internal_within_limit_is_one_approver():
-    assert r.decide(pay(gross="5000"), FM, POL) == r.Decision(True, "field", "approved")
+def test_every_payment_needs_a_second_internal_approval():
+    # v1.1 (Task 6.1): even within the limit, a second internal employee approves.
+    assert r.decide(pay(gross="1"), FM, POL) == r.Decision(True, "field", "awaiting_manager", route_to_manager=True)
+    assert r.decide(pay(gross="1"), EXEC, POL).next_status == "awaiting_manager"
+
+
+def test_land_payment_needs_an_internal_then_an_executive():
+    land = pay(gross="100", is_land=True)
+    assert not r.decide(land, EXT, POL).allowed
+    assert r.decide(land, PM, POL) == r.Decision(True, "field", "awaiting_executive")
+    second = pay("awaiting_executive", "100", is_land=True, field_approved_by="pm")
+    assert not r.decide(second, PM2, POL).allowed
+    assert not r.decide(pay("awaiting_executive", "100", is_land=True, field_approved_by="ex"), EXEC, POL).allowed
+    assert r.decide(second, EXEC2, POL) == r.Decision(True, "executive", "approved")
 
 
 def test_over_limit_goes_to_a_manager():
@@ -45,16 +57,18 @@ def test_external_confirms_but_never_authorises():
 
 
 def test_personal_limit_overrides_default():
-    big = r.Approver("fm", frozenset({"field_manager"}), approval_limit=D("20000"))
-    assert r.decide(pay(gross="20000"), big, POL).next_status == "approved"
+    # The limit now applies to the second approval.
+    big = r.Approver("fm2", frozenset({"field_manager"}), approval_limit=D("20000"))
+    assert r.decide(pay("awaiting_manager", "20000", field_approved_by="fm", routed_to="fm2"), big, POL).next_status == "approved"
     small_pm = r.Approver("pm", frozenset({"project_manager"}), approval_limit=D("100"))
-    assert r.decide(pay(gross="101"), small_pm, POL).next_status == "awaiting_manager"
+    assert not r.decide(pay("awaiting_manager", "101", field_approved_by="fm"), small_pm, POL).allowed
 
 
 def test_manager_without_limit_has_no_limit_but_executive_level_applies():
-    assert r.decide(pay(gross="49999"), PM, POL).next_status == "approved"
-    assert r.decide(pay(gross="50001"), PM, POL).next_status == "awaiting_executive"
-    assert r.decide(pay(gross="50001"), PM, r.Policy()).next_status == "approved"
+    second = {"field_approved_by": "fm"}
+    assert r.decide(pay("awaiting_manager", "49999", **second), PM, POL).next_status == "approved"
+    assert r.decide(pay("awaiting_manager", "50001", **second), PM, POL).next_status == "awaiting_executive"
+    assert r.decide(pay("awaiting_manager", "50001", **second), PM, r.Policy()).next_status == "approved"
 
 
 def test_finance_cannot_confirm_work():
@@ -143,7 +157,7 @@ def test_po_pdf_contains_the_record():
 def test_exports():
     rows = list(csv.reader(io.StringIO(finance_exports.to_csv([HANDOFF]).decode("utf-8-sig"))))
     assert rows[0] == finance_exports.HEADERS
-    assert rows[1][0] == "C-7-001" and rows[1][11] == "9000.00" and rows[1][-1] == "delivered"
+    assert rows[1][0] == "C-7-001" and rows[1][11] == "9000.00" and rows[1][-2] == "delivered"
     ws = load_workbook(io.BytesIO(finance_exports.to_xlsx([HANDOFF]))).active
     assert ws["A2"].value == "C-7-001" and ws["L2"].value == 9000
     qb = list(csv.reader(io.StringIO(finance_exports.to_quickbooks([HANDOFF], "Job Expenses").decode("utf-8-sig"))))

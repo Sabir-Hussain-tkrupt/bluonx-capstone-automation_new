@@ -151,8 +151,7 @@ export function VarianceDetailModal({ varianceId, readOnly = false, onClose }: V
 
           {v.status === 'rejected' && (
             <Alert variant="warning" title={`Rejected by ${v.rejected_by_name ?? '—'}`}>
-              {v.rejection_reason} The amount stays out of contingency until the variance is edited (which resubmits it)
-              or cancelled.
+              {v.rejection_reason} The line was cancelled and the full amount went back to contingency.
             </Alert>
           )}
           {v.status === 'approved' && (
@@ -173,7 +172,7 @@ export function VarianceDetailModal({ varianceId, readOnly = false, onClose }: V
               htmlFor="var-note"
               required={action === 'reject'}
               error={noteError}
-              hint={action === 'cancel' ? `${formatMoney(v.amount)} returns to contingency.` : undefined}
+              hint={action === 'cancel' || action === 'reject' ? `The full ${formatMoney(v.amount)} goes back to contingency.` : undefined}
             >
               <textarea
                 id="var-note"

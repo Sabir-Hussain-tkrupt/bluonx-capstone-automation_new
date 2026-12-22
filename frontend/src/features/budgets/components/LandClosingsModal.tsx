@@ -11,12 +11,15 @@ import { errorMessage } from '@/lib/api';
 import { formatDateOnly } from '@/lib/format';
 import { useAddLandClosing, useLandClosings, useUpdateLandClosing } from '../hooks/useBudget';
 import type { BudgetLine, LandClosing } from '../types';
+import { LandDatesSection } from './LandDatesSection';
 import { formatCents, formatMoney, parseMoneyInput, sumCents, toCents } from '../utils/money';
 
 interface LandClosingsModalProps {
   projectId: string;
   line: BudgetLine | null;
   canEdit: boolean;
+  /** v1.1: project managers (and admins) keep the land contract's critical dates. */
+  canEditDates?: boolean;
   onClose: () => void;
 }
 
@@ -25,8 +28,11 @@ interface LandClosingsModalProps {
  * later). Each closing carries acres, amount and a closing date, and feeds cash
  * flow on its own date. A mismatch with the line amount is a warning, not a
  * block: the deal may still be in negotiation.
+ *
+ * v1.1: the actual closing cost and settlement statement reference are kept
+ * when a closing is marked closed, and the contract's critical dates sit below.
  */
-export function LandClosingsModal({ projectId, line, canEdit, onClose }: LandClosingsModalProps) {
+export function LandClosingsModal({ projectId, line, canEdit, canEditDates = canEdit, onClose }: LandClosingsModalProps) {
   const { toast } = useToast();
   const { data: allClosings = [], isLoading } = useLandClosings(projectId, !!line);
   const addClosing = useAddLandClosing(projectId);
@@ -36,6 +42,8 @@ export function LandClosingsModal({ projectId, line, canEdit, onClose }: LandClo
   const [acres, setAcres] = useState('');
   const [date, setDate] = useState('');
   const [closingDates, setClosingDates] = useState<Record<string, string>>({});
+  const [closingCosts, setClosingCosts] = useState<Record<string, string>>({});
+  const [settlementRefs, setSettlementRefs] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
 
   const closings = useMemo(
@@ -77,8 +85,18 @@ export function LandClosingsModal({ projectId, line, canEdit, onClose }: LandClo
       toast({ variant: 'warning', message: 'Pick the actual closing date first.' });
       return;
     }
+    const costText = (closingCosts[closing.id] ?? '').trim();
+    const cost = costText ? parseMoneyInput(costText) : null;
+    if (status === 'closed' && costText && !cost) {
+      toast({ variant: 'warning', message: 'The closing cost must be a number, e.g. 12500.' });
+      return;
+    }
+    const body = status === 'closed'
+      ? { status, actual_closing_date: actual, actual_closing_cost: cost,
+          settlement_reference: (settlementRefs[closing.id] ?? '').trim() || null }
+      : { status };
     updateClosing.mutate(
-      { closingId: closing.id, body: status === 'closed' ? { status, actual_closing_date: actual } : { status } },
+      { closingId: closing.id, body },
       {
         onSuccess: () => toast({ variant: 'success', message: status === 'closed' ? 'Closing recorded.' : 'Closing cancelled.' }),
         onError: (e) => toast({ variant: 'danger', message: errorMessage(e, 'Could not update the closing.') }),
@@ -87,7 +105,7 @@ export function LandClosingsModal({ projectId, line, canEdit, onClose }: LandClo
   };
 
   return (
-    <Modal isOpen={!!line} onClose={onClose} title={`Phased closings — ${line?.name ?? ''}`} size="xl"
+    <Modal isOpen={!!line} onClose={onClose} title={`Closings & land dates — ${line?.name ?? ''}`} size="xl"
       footer={<Button variant="ghost" onClick={onClose}>Close</Button>}>
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-3 text-sm">
@@ -115,16 +133,17 @@ export function LandClosingsModal({ projectId, line, canEdit, onClose }: LandClo
                 <th className="px-4 py-3 text-right font-medium text-secondary-500">Amount</th>
                 <th className="px-4 py-3 font-medium text-secondary-500">Planned</th>
                 <th className="px-4 py-3 font-medium text-secondary-500">Actual</th>
+                <th className="px-4 py-3 font-medium text-secondary-500">Closing cost / settlement</th>
                 <th className="px-4 py-3 font-medium text-secondary-500">Status</th>
                 {canEdit && <th className="px-4 py-3 text-right font-medium text-secondary-500">Actions</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-secondary-100">
               {isLoading && (
-                <tr><td colSpan={7} className="px-4 py-6 text-center text-secondary-500">Loading…</td></tr>
+                <tr><td colSpan={8} className="px-4 py-6 text-center text-secondary-500">Loading…</td></tr>
               )}
               {!isLoading && closings.length === 0 && (
-                <tr><td colSpan={7} className="px-4 py-6 text-center text-secondary-500">No phased closings yet.</td></tr>
+                <tr><td colSpan={8} className="px-4 py-6 text-center text-secondary-500">No phased closings yet.</td></tr>
               )}
               {closings.map((c) => (
                 <tr key={c.id}>
@@ -142,6 +161,25 @@ export function LandClosingsModal({ projectId, line, canEdit, onClose }: LandClo
                       />
                     ) : (
                       formatDateOnly(c.actual_closing_date)
+                    )}
+                  </td>
+                  <td className="px-4 py-3">
+                    {c.status === 'planned' && canEdit ? (
+                      <div className="flex min-w-[220px] gap-2">
+                        <TextInput size="sm" leftAddon="$" inputMode="decimal" placeholder="Cost"
+                          aria-label={`Closing cost for closing ${c.closing_sequence}`}
+                          value={closingCosts[c.id] ?? ''}
+                          onChange={(e) => setClosingCosts((d) => ({ ...d, [c.id]: e.target.value }))} />
+                        <TextInput size="sm" placeholder="Settlement ref."
+                          aria-label={`Settlement reference for closing ${c.closing_sequence}`}
+                          value={settlementRefs[c.id] ?? ''}
+                          onChange={(e) => setSettlementRefs((d) => ({ ...d, [c.id]: e.target.value }))} />
+                      </div>
+                    ) : (
+                      <span className="text-secondary-700">
+                        {c.actual_closing_cost != null ? formatMoney(c.actual_closing_cost) : '—'}
+                        {c.settlement_reference && <span className="ml-1 text-xs text-secondary-500">({c.settlement_reference})</span>}
+                      </span>
                     )}
                   </td>
                   <td className="px-4 py-3"><StatusBadge status={c.status} size="sm" /></td>
@@ -182,6 +220,8 @@ export function LandClosingsModal({ projectId, line, canEdit, onClose }: LandClo
             </div>
           </div>
         )}
+
+        {line && <LandDatesSection projectId={projectId} line={line} canEdit={canEditDates} />}
       </div>
     </Modal>
   );

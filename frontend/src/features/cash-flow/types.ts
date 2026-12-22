@@ -7,7 +7,7 @@ export interface CashPeriod {
   label: string;
   closed: boolean;
   out: { land: string; vertical_construction: string; overhead: string };
-  in: { deposits?: string; closings?: string; land?: string };
+  in: { deposits?: string; closings?: string; reimbursements?: string; land?: string };
   total_out: string;
   total_in: string;
   net: string;
@@ -68,9 +68,9 @@ export interface AccountingPeriod {
 
 export interface CompanyCashItem {
   id: string;
-  item_type: 'overhead' | 'deposit' | 'closing' | 'vertical_construction' | 'other';
+  item_type: 'overhead' | 'deposit' | 'closing' | 'vertical_construction' | 'reimbursement' | 'other';
   direction: 'in' | 'out';
-  cash_bucket: 'land' | 'vertical_construction' | 'overhead' | 'deposits' | 'closings';
+  cash_bucket: 'land' | 'vertical_construction' | 'overhead' | 'deposits' | 'closings' | 'reimbursements';
   business_entity: 'bluonx' | 'capstone' | null;
   project_id: string | null;
   project_name: string | null;

@@ -29,6 +29,8 @@ const statusVariantMap: Record<string, StatusVariant> = {
   cancelled: 'danger',
 };
 
+const ENTITY_LABELS: Record<string, string> = { bluonx: 'Blu OnX', capstone: 'Capstone' };
+
 export function ProjectListPage() {
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -37,6 +39,7 @@ export function ProjectListPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [stateFilter, setStateFilter] = useState('');
+  const [entityFilter, setEntityFilter] = useState('');
   const [sortBy, setSortBy] = useState('name');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [page, setPage] = useState(1);
@@ -67,11 +70,12 @@ export function ProjectListPage() {
     status: archivedView ? undefined : (statusFilter || undefined),
     archived: archivedView || undefined,
     state: stateFilter || undefined,
+    business_entity: entityFilter || undefined,
     sort_by: sortBy,
     sort_dir: sortDir,
     page,
     page_size: pageSize,
-  }), [debouncedSearch, statusFilter, stateFilter, archivedView, sortBy, sortDir, page, pageSize]);
+  }), [debouncedSearch, statusFilter, stateFilter, entityFilter, archivedView, sortBy, sortDir, page, pageSize]);
 
   const { data, isLoading, isError, error, refetch, isFetching } = useProjects(filters);
   const { data: usedStates } = useProjectStates(archivedView);
@@ -122,6 +126,12 @@ export function ProjectListPage() {
       sortable: true,
     },
     {
+      id: 'business_entity',
+      header: 'Entity',
+      accessor: (row: Project) => muted(ENTITY_LABELS[row.business_entity ?? ''] ?? <span className="text-warning-700">Not set</span>),
+      sortable: true,
+    },
+    {
       id: 'budget',
       header: 'Budget',
       accessor: (row: Project) => muted(formatCurrency(row.budget)),
@@ -155,7 +165,7 @@ export function ProjectListPage() {
       </div>
 
       {/* Filters */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
         <TextInput
           value={search}
           onChange={(e) => handleSearchChange(e.target.value)}
@@ -183,6 +193,18 @@ export function ProjectListPage() {
           onChange={(e) => { setStateFilter(e.target.value); setPage(1); }}
           placeholder="All States"
           options={stateFilterOptions(usedStates, stateFilter)}
+          size="sm"
+        />
+        <Select
+          aria-label="Filter by business entity"
+          value={entityFilter}
+          onChange={(e) => { setEntityFilter(e.target.value); setPage(1); }}
+          options={[
+            { value: '', label: 'All entities' },
+            { value: 'bluonx', label: 'Blu OnX' },
+            { value: 'capstone', label: 'Capstone' },
+            { value: 'none', label: 'Not set' },
+          ]}
           size="sm"
         />
       </div>

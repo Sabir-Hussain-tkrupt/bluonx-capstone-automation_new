@@ -7,6 +7,9 @@ bank account:
   * a line's amount is spread over the months between its start and end date,
     by days, and each month's work is paid `round(terms / 30)` months later
     (work ending 1 February with 30-day terms is paid in March);
+  * v1.1: the contract's billing method set at award decides the timing — a
+    contract billed on completion is paid in one go after its end date, and
+    the retainage % of a progress contract is held back until the end;
   * an approved payment is paid on its expected payment date instead;
   * each phased land closing is paid in the month of its closing date;
   * escrow cash goes out when posted and comes back when released; the escrow
@@ -196,8 +199,20 @@ def build(data: dict) -> Schedule:
             out.unscheduled.append({"line_id": line_id, "name": line.get("name"), "amount": str(left)})
             continue
         shift = terms_months(int(line["terms"]) if line.get("terms") is not None else default_terms)
-        for m, amount in spread(start, end, left):
-            add(Row(add_months(m, shift), amount, bucket=b, line_id=line_id, note=line.get("name", "")))
+        name = line.get("name", "")
+        if line.get("billing") == "on_completion":
+            add(Row(add_months(month_start(max(start, end)), shift), left, bucket=b, line_id=line_id,
+                    note=f"{name} (paid on completion)"))
+            continue
+        retainage = ZERO
+        pct = dec(line.get("retainage"))
+        if line.get("billing") == "progress" and pct > 0:
+            retainage = (left * pct / 100).quantize(CENT, rounding=ROUND_HALF_UP)
+        for m, amount in spread(start, end, left - retainage):
+            add(Row(add_months(m, shift), amount, bucket=b, line_id=line_id, note=name))
+        if retainage > 0:
+            add(Row(add_months(month_start(max(start, end)), shift), retainage, bucket=b, line_id=line_id,
+                    note=f"{name} (retainage released)"))
     return out
 
 

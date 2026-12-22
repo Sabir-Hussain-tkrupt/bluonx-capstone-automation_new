@@ -23,6 +23,8 @@ export interface Project {
   longitude: number | null;
   budget: number | null;
   status: ProjectStatus;
+  /** Task 1.3: Blu OnX (land / horizontal) or Capstone (vertical). */
+  business_entity?: 'bluonx' | 'capstone' | null;
   start_date: string | null;
   estimated_end_date: string | null;
   created_by: string;
@@ -44,6 +46,8 @@ export interface ProjectListFilters {
   status?: string;
   /** US state postal code (e.g. 'MO'). */
   state?: string;
+  /** bluonx, capstone, or none (not classified). */
+  business_entity?: string;
   archived?: boolean;
   sort_by?: string;
   sort_dir?: 'asc' | 'desc';
@@ -88,6 +92,7 @@ export async function fetchProjects(filters?: ProjectListFilters): Promise<Pagin
       // `status` regardless, so omit it when asking for archived only.
       status: filters?.archived ? undefined : filters?.status || undefined,
       state: filters?.state || undefined,
+      business_entity: filters?.business_entity || undefined,
       archived_only: filters?.archived || undefined,
       sort_by: filters?.sort_by,
       sort_dir: filters?.sort_dir,

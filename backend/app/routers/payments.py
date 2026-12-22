@@ -24,6 +24,7 @@ from app.core.storage import get_signed_url
 from app.core.supabase_client import get_supabase
 from app.models.payments import (
     ApproverSettingsUpdate,
+    LandDisbursementRequest,
     MarkExported,
     PaymentApprove,
     PaymentNote,
@@ -46,7 +47,7 @@ def _http(exc: FinancialError) -> HTTPException:
 async def _after(db: Client, email_service: EmailService, pa: dict, user: dict) -> None:
     await payment_notifications.after_step(db, email_service, pa=pa, actor=user)
     if pa["status"] == "approved":
-        await financial_health_service.after_change(db, pa["project_id"], email_service)
+        await financial_health_service.after_change_background(db, pa["project_id"], email_service)
 
 
 # ── Approvals ───────────────────────────────────────────────────────────────
@@ -104,6 +105,28 @@ async def request_payment(
             lambda: svc.request(
                 db, line_id=str(line_id), user=user, kind=payload.payment_kind, percent=payload.progress_percent,
                 note=payload.note, confirm_now=payload.confirm_work_complete,
+            )
+        )
+    except FinancialError as exc:
+        raise _http(exc) from exc
+    await _after(db, email_service, out["payment"], user)
+    return out["payment"]
+
+
+@router.post("/budget-lines/{line_id}/land-disbursements", status_code=201)
+async def request_land_disbursement(
+    line_id: UUID,
+    payload: LandDisbursementRequest,
+    user: dict = Depends(get_current_active_user),
+    db: Client = Depends(get_supabase),
+    email_service: EmailService = Depends(get_email_service),
+):
+    """Earnest money, extension payment, closing funds or closing costs on a land line."""
+    try:
+        out = await run_in_threadpool(
+            lambda: svc.request_land(
+                db, line_id=str(line_id), user=user, kind=payload.kind, amount=payload.amount, payee=payload.payee,
+                closing_id=str(payload.land_closing_id) if payload.land_closing_id else None, note=payload.note,
             )
         )
     except FinancialError as exc:

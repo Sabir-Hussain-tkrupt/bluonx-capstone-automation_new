@@ -192,7 +192,7 @@ export function TaskList({ projectId, projectBudget, readOnly = false }: TaskLis
   const handleAddDefaultTasks = () => {
     createDefaultMutation.mutate(undefined, {
       onSuccess: (res) => {
-        toast({ variant: 'success', message: res.message || 'Default tasks added.' });
+        toast({ variant: res.needs_subtrade?.length ? 'warning' : 'success', message: res.message || 'Default tasks added.' });
       },
       onError: (err) => {
         toast({ variant: 'danger', message: errorMessage(err, 'Failed to add default tasks.') });

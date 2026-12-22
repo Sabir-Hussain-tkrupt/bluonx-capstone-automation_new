@@ -383,6 +383,7 @@ def test_controlled_vocabulary_matches_spec():
         "payment_rejected",
         "property_tax_due",
         "bond_renewal_due",
+        "land_critical_date",
         "line_date_proposed",
         "vendor_progress_received",
         "vendor_invoice_received",

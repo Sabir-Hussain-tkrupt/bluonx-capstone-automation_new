@@ -30,10 +30,10 @@ from app.services.financial_errors import FinancialError, call_rpc, first, money
 logger = logging.getLogger(__name__)
 
 OUT_BUCKETS = ("land", "vertical_construction", "overhead")
-IN_BUCKETS = ("deposits", "closings")
+IN_BUCKETS = ("deposits", "closings", "reimbursements")
 BUCKET_LABELS = {
     "land": "Land", "vertical_construction": "Vertical construction", "overhead": "Overhead",
-    "deposits": "Deposits", "closings": "Closings",
+    "deposits": "Deposits", "closings": "Closings", "reimbursements": "Reimbursements / credits",
 }
 _PAGE = 1000
 
@@ -204,10 +204,10 @@ def period_detail(db: Client, month: date, project_id: str | None) -> list[dict]
 def export(rows: list[dict], group: str, fmt: str) -> tuple[str, str, bytes]:
     periods = rollup(rows, group)
     header = ["Period", *(BUCKET_LABELS[b] + " (out)" for b in OUT_BUCKETS), "Deposits (in)", "Closings (in)",
-              "Escrow returns (in)", "Total out", "Total in", "Net", "Closed"]
+              "Reimbursements / credits (in)", "Escrow returns (in)", "Total out", "Total in", "Net", "Closed"]
     data = [
         [p["label"], *(p["out"][b] for b in OUT_BUCKETS), p["in"].get("deposits", "0.00"), p["in"].get("closings", "0.00"),
-         p["in"].get("land", "0.00"), p["total_out"], p["total_in"], p["net"], "yes" if p["closed"] else ""]
+         p["in"].get("reimbursements", "0.00"), p["in"].get("land", "0.00"), p["total_out"], p["total_in"], p["net"], "yes" if p["closed"] else ""]
         for p in periods
     ]
     detail_header = ["Month", "Project", "Line", "Note", "Direction", "Bucket", "Amount", "Kind"]

@@ -55,3 +55,45 @@ def test_reminder_emails_render(name):
 def test_reminders_open_the_long_tail_tab():
     n = {"reference_type": "long_tail", "reference_id": "p1"}
     assert build_notification_deep_link(n, None) == "/projects/p1?tab=long-tail"
+
+
+# ── v1.1: HOA cash only, land date reminders, acres sold ────────────────────
+
+
+def test_land_reminder_tiers():
+    from app.services.land_service import reminder_tier
+
+    tiers = [30, 7, 1]
+    assert reminder_tier(40, tiers, None) is None
+    assert reminder_tier(20, tiers, None) == 30
+    assert reminder_tier(20, tiers, 30) is None
+    assert reminder_tier(5, tiers, 30) == 7
+    assert reminder_tier(5, tiers, None) == 7  # first seen late: only the nearest tier
+    assert reminder_tier(1, tiers, 7) == 1
+    assert reminder_tier(0, tiers, 1) is None
+    assert reminder_tier(-1, tiers, None) is None
+
+
+def test_sold_portion_from_acres():
+    from decimal import Decimal
+
+    from app.models.long_tail import SoldPortion
+
+    assert SoldPortion(parcel_acres=Decimal("80"), sold_acres=Decimal("20")).percent == Decimal("25.00")
+    assert SoldPortion(percent=Decimal("10")).percent == Decimal("10")
+    with pytest.raises(ValueError):
+        SoldPortion(parcel_acres=Decimal("10"), sold_acres=Decimal("11"))
+    with pytest.raises(ValueError):
+        SoldPortion(sold_acres=Decimal("5"))
+
+
+def test_hoa_takes_cash_only():
+    from decimal import Decimal
+
+    from app.models.long_tail import EscrowSave
+
+    base = {"name": "Trails", "beneficiary": "hoa", "covered_areas": ["Amenity center"], "secured_amount": Decimal("1000")}
+    assert EscrowSave(**base, security_form="cash").security_form == "cash"
+    with pytest.raises(ValueError, match="HOA takes cash only"):
+        EscrowSave(**base, security_form="bond")
+    assert EscrowSave(**{**base, "beneficiary": "city"}, security_form="bond").security_form == "bond"

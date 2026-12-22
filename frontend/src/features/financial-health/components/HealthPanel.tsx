@@ -77,7 +77,7 @@ export function HealthPanel({ projectId, readOnly = false }: { projectId: string
         {h.financial_hold && (
           <Alert variant="warning" title="Project on financial hold">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <span>New bid packages, awards, approvals and payments are blocked until the hold is lifted.</span>
+              <span>New bid packages, awards and variances are blocked until the hold is lifted. Payments for completed work continue.</span>
               {canManage && <Button size="sm" variant="outline" onClick={() => setShowLift(true)}>Lift hold</Button>}
             </div>
           </Alert>
@@ -119,8 +119,9 @@ export function HealthPanel({ projectId, readOnly = false }: { projectId: string
         title="Record groundbreaking"
         message={
           <>
-            Record groundbreaking with <strong>{formatMoney(h.contingency)}</strong> of contingency? From now on,
-            contingency left is measured against this amount. It cannot be changed later.
+            Groundbreaking is normally recorded by itself when bidding is marked complete. Record it now with{' '}
+            <strong>{formatMoney(h.contingency)}</strong> of contingency? From now on, contingency left is measured
+            against this amount. It cannot be changed later.
           </>
         }
         confirmText="Record groundbreaking"

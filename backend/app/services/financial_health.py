@@ -4,12 +4,15 @@ Pure: no database, no settings lookup, no clock. `financial_health_service`
 feeds it and acts on the result.
 
   contingency left %  = contingency now ÷ contingency at groundbreaking
+                        (recorded when bidding is marked complete, plus
+                        executive top-ups approved after it)
   work budget         = total budget − land − contingency (the contingency base)
   work left % ($)     = work budget not yet spent ÷ work budget (land and
                         contingency are not work, so neither counts)
   work left % (phys.) = milestones not complete ÷ milestones
   work left %         = whichever is higher
-  health alert        = contingency left % < work left %  (no buffer)
+  health alert        = contingency left % below work left % by MORE than the
+                        alert tolerance (setting, default 5 points)
 
 Spent, per line, is what was committed at award or what was approved / sent /
 closed, whichever is higher, so a committed contract that is later paid counts
@@ -56,6 +59,9 @@ class HealthInput:
     land_spent: Decimal = ZERO    # land closings already counted in spent
     progress_done_pct: Decimal | None = None  # Phase B: agreed vendor progress (overrides milestones)
     live: bool = True  # baselined, and not completed / cancelled / archived
+    tolerance_points: Decimal = Decimal("5")  # v1.1: health alert only beyond this gap
+    watch_points: Decimal = ZERO              # v1.1: owner dashboard Watch beyond this gap
+    at_risk_points: Decimal = Decimal("5")    # v1.1: owner dashboard At risk beyond this gap
 
 
 @dataclass(frozen=True)
@@ -119,6 +125,9 @@ def from_row(row: dict) -> HealthInput:
         land_budget=dec(row.get("land_budget")),
         land_spent=dec(row.get("land_spent")),
         progress_done_pct=None if row.get("progress_done_pct") is None else dec(row["progress_done_pct"]),
+        tolerance_points=dec(row.get("tolerance_points", 5)),
+        watch_points=dec(row.get("watch_points", 0)),
+        at_risk_points=dec(row.get("at_risk_points", 5)),
         live=(
             row.get("budget_status") == "baselined"
             and row.get("contingency") is not None
@@ -165,9 +174,11 @@ def calculate(data: HealthInput) -> HealthResult:
     reserve = data.reserve if data.reserve and data.reserve > 0 else None
     checks = (
         Check(
-            HEALTH, data.live and left is not None and work is not None and left < work, "warning",
+            HEALTH, data.live and left is not None and work is not None and work - left > data.tolerance_points,
+            "warning",
             f"Contingency left is {pct_out(left)}% but work left is {pct_out(work)}%"
-            f" ({_basis_label(data, basis)}). {amount} contingency remains.",
+            f" ({_basis_label(data, basis)}), more than {data.tolerance_points} points apart."
+            f" {amount} contingency remains.",
         ),
         Check(
             NEAR_ZERO,
@@ -189,18 +200,31 @@ def calculate(data: HealthInput) -> HealthResult:
 ON_TRACK, WATCH, AT_RISK, ON_HOLD, NOT_BASELINED = "on_track", "watch", "at_risk", "on_hold", "not_baselined"
 
 
-def owner_status(*, live: bool, on_hold: bool, active: set[str], proceed_approved: set[str]) -> str:
-    """on_hold: the project is on hold. at_risk: a guardrail check fires (contingency
-    left below work left, near zero, negative, below the reserve) and no manager
-    gave OK to proceed. watch: it fires but OK to proceed was given. on_track:
-    nothing fires (e.g. halfway with half the contingency left)."""
+def gap(result: HealthResult) -> Decimal | None:
+    """Points by which contingency left % trails work left % (negative = ahead)."""
+    if result.contingency_left_pct is None or result.work_left_pct is None:
+        return None
+    return result.work_left_pct - result.contingency_left_pct
+
+
+def owner_status(*, live: bool, on_hold: bool, active: set[str], gap_points: Decimal | None,
+                 watch_points: Decimal = ZERO, at_risk_points: Decimal = Decimal("5")) -> str:
+    """Task 9.2 (v1.1). on_hold: the project is on hold. at_risk: contingency left
+    trails work left by more than `at_risk_points`, or contingency is near zero,
+    negative or below the long-tail reserve. watch: it trails by more than
+    `watch_points` (0 to 5 points by default). on_track: contingency left keeps
+    pace with work left. OK to proceed does not change the status."""
     if on_hold:
         return ON_HOLD
     if not live:
         return NOT_BASELINED
-    if not active:
-        return ON_TRACK
-    return WATCH if active <= proceed_approved else AT_RISK
+    if active & {NEAR_ZERO, NEGATIVE, RESERVE}:
+        return AT_RISK
+    if gap_points is not None and gap_points > at_risk_points:
+        return AT_RISK
+    if gap_points is not None and gap_points > watch_points:
+        return WATCH
+    return ON_TRACK
 
 
 def checks_payload(data: HealthInput, result: HealthResult) -> list[dict]:

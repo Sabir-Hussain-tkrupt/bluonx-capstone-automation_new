@@ -232,6 +232,7 @@ export const queryKeys = {
     lines: (projectId: string) => [...queryKeys.budgets.project(projectId), 'lines'] as const,
     summary: (projectId: string) => [...queryKeys.budgets.project(projectId), 'summary'] as const,
     closings: (projectId: string) => [...queryKeys.budgets.project(projectId), 'closings'] as const,
+    landDates: (projectId: string) => [...queryKeys.budgets.project(projectId), 'land_dates'] as const,
     // Under project() so every budget write also refreshes the contingency panel.
     contingency: (projectId: string) => [...queryKeys.budgets.project(projectId), 'contingency'] as const,
     contingencyLedger: (projectId: string) => [...queryKeys.budgets.project(projectId), 'contingency_ledger'] as const,

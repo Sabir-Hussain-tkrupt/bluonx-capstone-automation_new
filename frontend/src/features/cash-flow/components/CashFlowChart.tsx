@@ -14,6 +14,7 @@ export function CashFlowChart({ periods, onSelect }: { periods: CashPeriod[]; on
     out_overhead: -Number(p.out.overhead),
     in_deposits: Number(p.in.deposits ?? 0),
     in_closings: Number(p.in.closings ?? 0),
+    in_reimbursements: Number(p.in.reimbursements ?? 0),
     in_land: Number(p.in.land ?? 0),
     net: Number(p.net),
   }));

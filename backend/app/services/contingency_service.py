@@ -61,6 +61,12 @@ SETTING_DEFAULTS: dict[str, Any] = {
     "owner_summary_emails": [],
     "finance_emails": [],
     "sales_emails": [],
+    # v1.1 (Tasks 3.4, 5.2, 9.2, 2.3)
+    "alert_tolerance_points": 5,
+    "status_watch_points": 0,
+    "status_at_risk_points": 5,
+    "checkpoint_escalation_emails": [],
+    "land_reminder_days": [30, 7, 1],
 }
 
 

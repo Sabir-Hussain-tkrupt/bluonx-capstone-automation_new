@@ -57,6 +57,8 @@ NOTIFICATION_TYPES: frozenset[str] = frozenset({
     # Financial Phase 7: long-tail items
     "property_tax_due",
     "bond_renewal_due",
+    # Plan v1.1: land contract critical dates
+    "land_critical_date",
     # Financial Phase 8: cash flow
     "line_date_proposed",
     # Financial Phase B: vendor progress and invoice requests

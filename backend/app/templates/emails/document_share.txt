@@ -1,0 +1,8 @@
+{% extends "_payment_notice.txt" %}
+{% block extra %}
+{% if note %}
+Message: {{ note }}
+{% endif %}
+
+The download link is for you only and works until {{ expires_at }}. No login is needed.
+{% endblock %}

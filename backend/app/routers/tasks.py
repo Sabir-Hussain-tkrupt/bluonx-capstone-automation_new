@@ -391,13 +391,28 @@ async def create_default_tasks(
     )
     current_sort = (max_resp.data[0]["sort_order"]) if max_resp.data else 0
 
+    # A trade that has subtrades must be assigned through one of them (DB rule
+    # fn_enforce_leaf_trade). A template saved before its trade got subtrades
+    # would make the whole insert fail, so skip it and say which one.
+    parent_ids = {
+        str(t["parent_trade_id"])
+        for t in (
+            db.table("trades").select("parent_trade_id").eq("is_active", True)
+            .not_.is_("parent_trade_id", "null").execute()
+        ).data or []
+    }
+
     rows_to_insert = []
     skipped_count = 0
+    needs_subtrade: list[str] = []
 
     for tmpl in templates:
         task_name = tmpl["name"]
         if task_name in existing_names:
             skipped_count += 1
+            continue
+        if str(tmpl.get("trade_id")) in parent_ids:
+            needs_subtrade.append(task_name)
             continue
 
         current_sort += 1
@@ -419,12 +434,20 @@ async def create_default_tasks(
             db.table("tasks").insert(rows_to_insert).execute()
         except APIError as exc:
             logger.error("Failed to insert default tasks for project %s: %s", project_id, exc)
-            raise HTTPException(status_code=422, detail="Failed to insert default tasks") from exc
+            detail = exc.message if getattr(exc, "code", None) == "PT422" and exc.message else "Failed to insert default tasks"
+            raise HTTPException(status_code=422, detail=detail) from exc
 
+    message = f"Added {len(rows_to_insert)} default tasks. ({skipped_count} skipped as duplicates)"
+    if needs_subtrade:
+        message += (
+            f" Not added: {', '.join(needs_subtrade)} - the template's trade now has subtrades. "
+            "Edit it in Task Templates and pick a subtrade."
+        )
     return {
-        "message": f"Added {len(rows_to_insert)} default tasks. ({skipped_count} skipped as duplicates)",
+        "message": message,
         "created_count": len(rows_to_insert),
         "skipped_count": skipped_count,
+        "needs_subtrade": needs_subtrade,
     }
 
 

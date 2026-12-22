@@ -95,6 +95,21 @@ class ContingencySettingsUpdate(BluOnXBase):
     owner_summary_emails: list[str] | None = None
     finance_emails: list[str] | None = None
     sales_emails: list[str] | None = None
+    # v1.1
+    alert_tolerance_points: Decimal | None = Field(default=None, ge=0, le=100, max_digits=5, decimal_places=2)
+    status_watch_points: Decimal | None = Field(default=None, ge=0, le=100, max_digits=5, decimal_places=2)
+    status_at_risk_points: Decimal | None = Field(default=None, ge=0, le=100, max_digits=5, decimal_places=2)
+    checkpoint_escalation_emails: list[str] | None = None
+    land_reminder_days: list[int] | None = Field(default=None, max_length=10)
+
+    @field_validator("land_reminder_days")
+    @classmethod
+    def _days(cls, v: list[int] | None) -> list[int] | None:
+        if v is None:
+            return None
+        if any(d < 0 or d > 365 for d in v):
+            raise ValueError("Reminder days are 0 to 365")
+        return sorted(set(v), reverse=True)
 
     @field_validator("executive_approval_threshold")
     @classmethod
@@ -110,7 +125,8 @@ class ContingencySettingsUpdate(BluOnXBase):
             raise ValueError("The PO format needs a {SEQ} or {SEQ:n} counter")
         return v
 
-    @field_validator("finance_emails", "sales_emails", "land_team_emails", "owner_summary_emails")
+    @field_validator("finance_emails", "sales_emails", "land_team_emails", "owner_summary_emails",
+                     "checkpoint_escalation_emails")
     @classmethod
     def _emails(cls, v: list[str] | None) -> list[str] | None:
         return None if v is None else _clean_emails(v)

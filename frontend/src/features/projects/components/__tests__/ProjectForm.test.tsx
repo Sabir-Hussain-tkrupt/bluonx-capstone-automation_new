@@ -30,15 +30,26 @@ describe('ProjectForm validation', () => {
   });
 
   it('accepts a zero budget (not treated as empty)', async () => {
-    const { onSubmit, field } = renderForm();
+    const { onSubmit, dialog, field } = renderForm();
 
     await userEvent.type(field('name'), 'Riverside Grading');
+    await userEvent.selectOptions(dialog.querySelector<HTMLSelectElement>('select[name="business_entity"]')!, 'bluonx');
     await userEvent.type(field('budget'), '0');
     await userEvent.click(screen.getByRole('button', { name: 'Create Project' }));
 
     expect(onSubmit).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'Riverside Grading', budget: 0 }),
+      expect.objectContaining({ name: 'Riverside Grading', budget: 0, business_entity: 'bluonx' }),
     );
+  });
+
+  it('requires the business entity (v1.1)', async () => {
+    const { onSubmit, field } = renderForm();
+
+    await userEvent.type(field('name'), 'Riverside Grading');
+    await userEvent.click(screen.getByRole('button', { name: 'Create Project' }));
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByText('Choose Blu OnX or Capstone')).toBeInTheDocument();
   });
 
   it('rejects an end date before the start date', async () => {

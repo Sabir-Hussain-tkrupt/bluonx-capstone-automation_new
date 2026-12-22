@@ -144,7 +144,7 @@ async def categorise_invoice(
     except FinancialError as exc:
         raise _http(exc) from exc
     # An overage takes money out of contingency.
-    await financial_health_service.after_change(db, invoice["project_id"])
+    await financial_health_service.after_change_background(db, invoice["project_id"])
     return result
 
 

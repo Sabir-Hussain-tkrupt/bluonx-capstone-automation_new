@@ -55,6 +55,8 @@ export interface DefaultTasksResponse {
   message: string;
   created_count: number;
   skipped_count: number;
+  /** Templates not added because their trade now has subtrades. */
+  needs_subtrade?: string[];
 }
 
 export async function createDefaultTasks(projectId: string): Promise<DefaultTasksResponse> {

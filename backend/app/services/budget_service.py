@@ -306,6 +306,8 @@ def add_closing(db: Client, *, line_id: str, payload: LandClosingCreate, actor_i
         "amount": money(payload.amount),
         "planned_closing_date": payload.planned_closing_date.isoformat(),
         "notes": payload.notes,
+        "actual_closing_cost": money(payload.actual_closing_cost),
+        "settlement_reference": (payload.settlement_reference or "").strip() or None,
         "created_by": str(actor_id),
     }
     try:
@@ -327,7 +329,7 @@ def update_closing(db: Client, *, closing_id: str, payload: LandClosingUpdate) -
     changes = payload.model_dump(exclude_unset=True)
     if changes.get("status") == "closed" and not (changes.get("actual_closing_date") or closing.get("actual_closing_date")):
         raise FinancialError(422, "Enter the actual closing date to mark the closing as closed.")
-    row = {k: (money(v) if k in ("amount", "acres") else _iso(v)) for k, v in changes.items()}
+    row = {k: (money(v) if k in ("amount", "acres", "actual_closing_cost") else _iso(v)) for k, v in changes.items()}
     if not row:
         return closing
     try:
