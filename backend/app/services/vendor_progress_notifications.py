@@ -112,7 +112,7 @@ async def send_request(
                 "note": link.get("request_note"), "rows": _billing_rows(contract),
                 "link": url, "link_label": "Report progress", "expires_at": str(link["expires_at"])[:10],
             },
-            email_type="vendor_progress_request", recipient_type="vendor",
+            email_type="vendor_progress_request", recipient_type="vendor_contact",
             reference=("vendor_progress_links", str(link["id"])),
         )
         await run_in_threadpool(set_link_email, db, str(link["id"]), log_id)
@@ -183,7 +183,7 @@ async def after_review(db: Client, service: EmailService, *, report: dict, contr
             service, [to], template="vendor_progress_decision",
             subject=f"{heading}: {report['task_name']} ({report['project_name']})",
             context={"heading": heading, "intro": intro, "rows": _invoice_rows(report) + _billing_rows(contract)},
-            email_type="vendor_progress_decision", recipient_type="vendor",
+            email_type="vendor_progress_decision", recipient_type="vendor_contact",
             reference=("vendor_progress_reports", str(report["id"])),
         )
     except Exception:  # noqa: BLE001
