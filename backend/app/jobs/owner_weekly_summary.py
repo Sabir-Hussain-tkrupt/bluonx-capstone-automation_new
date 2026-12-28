@@ -1,7 +1,7 @@
 """Weekly owner summary (Phase 9 · Task 9.6).
 
 Every Monday: the owner summary as PDF and Excel, emailed to the recipients in
-financial_settings.owner_summary_emails (e.g. Steve, Tom, Ashleigh and David).
+financial_settings.owner_summary_emails.
 Sent through EmailService, so every email is in email_log. See README.md for
 the job contract.
 """

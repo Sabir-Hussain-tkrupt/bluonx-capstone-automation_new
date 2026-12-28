@@ -55,6 +55,8 @@ class EscrowSave(BluOnXBase):
     repair_estimate: Decimal | None = Field(default=None, ge=0, max_digits=15, decimal_places=2)
     expected_release_date: date | None = None
     notes: str | None = Field(default=None, max_length=4000)
+    # Cash only: % of the posted cash used on the works that does not come back on release.
+    kept_percent: Decimal = Field(default=Decimal("0"), ge=0, le=100, max_digits=5, decimal_places=2)
 
     _strip = field_validator("name", "holder_name", "bond_number", "notes")(_clean)
 
@@ -71,6 +73,8 @@ class EscrowSave(BluOnXBase):
         # The HOA is guaranteed by cash only: no bond, no premium.
         if self.beneficiary == "hoa" and self.security_form != "cash":
             raise ValueError("The HOA takes cash only, not a bond")
+        if self.security_form == "bond" and self.kept_percent > 0:
+            raise ValueError("Only cash escrows can keep part of the cash. A bond keeps none.")
         return self
 
 

@@ -22,6 +22,7 @@ export const ROUTES = {
   TASKS: '/projects/:id/tasks',
   TASK_DETAIL: '/projects/:id/tasks/:taskId',
   BID_PACKAGES: '/bid-packages',
+  TEMPLATES: '/templates',
   BID_TEMPLATES: '/bid-templates',
   TASK_TEMPLATES: '/task-templates',
   BUDGET_TEMPLATES: '/budget-templates',
@@ -47,6 +48,7 @@ export const ROUTES = {
   SETTINGS_USERS: '/settings/users',
   SETTINGS_CALENDAR: '/settings/calendar',
   SETTINGS_CONTRACT_SIGNERS: '/settings/contract-signers',
+  SETTINGS_FINANCIAL: '/settings/financial',
 
   // Error pages
   UNAUTHORIZED: '/unauthorized',

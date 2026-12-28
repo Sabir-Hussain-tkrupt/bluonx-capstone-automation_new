@@ -11,8 +11,6 @@ import {
   Folder,
   LayoutDashboard,
   LayoutTemplate,
-  ListChecks,
-  ListOrdered,
   Settings,
   Users,
 } from 'lucide-react';
@@ -141,27 +139,19 @@ export function DashboardLayout() {
             href: ROUTES.FINANCIAL_ALERTS,
             icon: <CircleAlert className="h-5 w-5" aria-hidden="true" />,
           },
+          // One hub for bid, task and budget templates. Access to each page is unchanged:
+          // bid and task templates for everyone, budget templates for admins only.
           {
-            id: 'bid-templates',
-            label: 'Bid Templates',
-            href: ROUTES.BID_TEMPLATES,
+            id: 'templates',
+            label: 'Templates',
+            href: ROUTES.TEMPLATES,
             icon: <LayoutTemplate className="h-5 w-5" aria-hidden="true" />,
+            matchPaths: [
+              ROUTES.BID_TEMPLATES,
+              ROUTES.TASK_TEMPLATES,
+              ...(profile?.role === 'admin' ? [ROUTES.BUDGET_TEMPLATES] : []),
+            ],
           },
-          {
-            id: 'task-templates',
-            label: 'Task Templates',
-            href: ROUTES.TASK_TEMPLATES,
-            icon: <ListChecks className="h-5 w-5" aria-hidden="true" />,
-          },
-          // Budget templates are admin-managed (Phase 2 · Task 2.1).
-          ...(profile?.role === 'admin'
-            ? [{
-                id: 'budget-templates',
-                label: 'Budget Templates',
-                href: ROUTES.BUDGET_TEMPLATES,
-                icon: <ListOrdered className="h-5 w-5" aria-hidden="true" />,
-              }]
-            : []),
         ],
       },
     ];

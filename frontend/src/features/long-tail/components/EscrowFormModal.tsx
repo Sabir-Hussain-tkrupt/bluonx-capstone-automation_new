@@ -42,6 +42,7 @@ export function EscrowFormModal({ projectId, escrow, hoa = false, onClose }: Pro
     repair: escrow ? Number(escrow.repair_estimate).toFixed(2) : '',
     release: escrow?.expected_release_date?.slice(0, 10) ?? '',
     notes: escrow?.notes ?? '',
+    kept: escrow ? String(Number(escrow.kept_percent ?? 0)) : '0',
   });
   const [error, setError] = useState<string>();
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
@@ -53,6 +54,11 @@ export function EscrowFormModal({ projectId, escrow, hoa = false, onClose }: Pro
   const pct = jurisdictions.find((j) => j.id === f.jurisdiction)?.repair_estimate_percent;
   const secured = parseMoneyInput(f.secured);
   const suggested = secured && pct != null ? Math.round((toCents(secured) * Number(pct)) / 100) : null;
+  /** Cash only: the part used on the works that does not come back on release. */
+  const keptPct = f.kept.trim() === '' ? 0 : Number(f.kept);
+  const keptValid = Number.isFinite(keptPct) && keptPct >= 0 && keptPct <= 100;
+  const keptCents = secured && keptValid ? Math.round((toCents(secured) * keptPct) / 100) : 0;
+  const backCents = secured ? toCents(secured) - keptCents : 0;
 
   const submit = () => {
     const areas = f.areas.split(/[,;\n]/).map((a) => a.trim()).filter(Boolean);
@@ -61,6 +67,7 @@ export function EscrowFormModal({ projectId, escrow, hoa = false, onClose }: Pro
     if (!f.name.trim() || !areas.length || !secured) return setError('Enter a name, the areas and the value of the works.');
     if (premium == null || (f.repair.trim() && repair == null)) return setError('Check the amounts.');
     if (form === 'bond' && !f.holder_name.trim()) return setError('A bond needs its holder.');
+    if (form === 'cash' && !keptValid) return setError('The part not returned must be between 0 and 100%.');
     setError(undefined);
     const body = {
       name: f.name.trim(), beneficiary: f.beneficiary, covered_areas: areas, security_form: form,
@@ -69,6 +76,7 @@ export function EscrowFormModal({ projectId, escrow, hoa = false, onClose }: Pro
       bond_number: form === 'bond' ? f.bond_number.trim() || null : null, bond_expiry_date: form === 'bond' && f.expiry ? f.expiry : null,
       jurisdiction_id: f.jurisdiction || null, repair_estimate: repair,
       expected_release_date: f.release || null, notes: f.notes.trim() || null,
+      kept_percent: form === 'cash' ? String(keptPct) : '0',
     };
     save.mutate(
       escrow
@@ -122,14 +130,25 @@ export function EscrowFormModal({ projectId, escrow, hoa = false, onClose }: Pro
             onChange={(v) => setF((s) => ({ ...s, form: v as 'cash' | 'bond' }))}
             options={[
               { value: 'bond', label: 'Bond (insurance policy)', description: 'Equal to the value of the works' },
-              { value: 'cash', label: 'Cash', description: 'Goes out when posted, comes back on release' },
+              { value: 'cash', label: 'Cash', description: 'Goes out when posted, comes back on release (less any part not returned)' },
             ]}
           />
         </div>}
         <FormField label={isHoa ? 'Cash posted with the HOA ($)' : 'Value of the works ($)'} htmlFor="es-sec" required
-          hint={isHoa ? 'Goes out when posted, comes back when the HOA signs off.' : undefined}>
+          hint={isHoa ? 'Goes out when posted, comes back when the HOA signs off (less any part not returned).' : undefined}>
           <TextInput id="es-sec" inputMode="decimal" value={f.secured} onChange={set('secured')} />
         </FormField>
+        {form === 'cash' && (
+          <FormField
+            label="Part not returned (%)"
+            htmlFor="es-kept"
+            hint={keptCents > 0
+              ? `${formatCents(keptCents)} is used on the works and counted as spent. ${formatCents(backCents)} comes back on release.`
+              : 'The share of the cash used on the works that will not come back. 0 = all of it comes back.'}
+          >
+            <TextInput id="es-kept" inputMode="decimal" value={f.kept} onChange={set('kept')} />
+          </FormField>
+        )}
         <FormField label="City / county standard" htmlFor="es-j" hint="Sets the default repair estimate %.">
           <Select id="es-j" value={f.jurisdiction} onChange={set('jurisdiction')}
             options={[{ value: '', label: 'Not set' }, ...jurisdictions.map((j) => ({ value: j.id, label: j.name }))]} />

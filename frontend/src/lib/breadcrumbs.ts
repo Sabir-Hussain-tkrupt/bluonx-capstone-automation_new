@@ -111,9 +111,10 @@ export const CRUMB_CONFIG: Record<string, CrumbConfig> = {
 
   [ROUTES.BID_PACKAGES]: { parent: ROUTES.DASHBOARD, label: 'Bid Packages' },
 
-  [ROUTES.BID_TEMPLATES]: { parent: ROUTES.DASHBOARD, label: 'Bid Templates' },
-  [ROUTES.TASK_TEMPLATES]: { parent: ROUTES.DASHBOARD, label: 'Task Templates' },
-  [ROUTES.BUDGET_TEMPLATES]: { parent: ROUTES.DASHBOARD, label: 'Budget Templates' },
+  [ROUTES.TEMPLATES]: { parent: ROUTES.DASHBOARD, label: 'Templates' },
+  [ROUTES.BID_TEMPLATES]: { parent: ROUTES.TEMPLATES, label: 'Bid Templates' },
+  [ROUTES.TASK_TEMPLATES]: { parent: ROUTES.TEMPLATES, label: 'Task Templates' },
+  [ROUTES.BUDGET_TEMPLATES]: { parent: ROUTES.TEMPLATES, label: 'Budget Templates' },
   [ROUTES.VARIANCES]: { parent: ROUTES.DASHBOARD, label: 'Variances' },
   [ROUTES.FINANCIAL_ALERTS]: { parent: ROUTES.DASHBOARD, label: 'Financial Alerts' },
   [ROUTES.PAYMENTS]: { parent: ROUTES.DASHBOARD, label: 'Payments' },
@@ -136,6 +137,7 @@ export const CRUMB_CONFIG: Record<string, CrumbConfig> = {
   [ROUTES.SETTINGS_USERS]: { parent: ROUTES.SETTINGS, label: 'Users' },
   [ROUTES.SETTINGS_CALENDAR]: { parent: ROUTES.SETTINGS, label: 'Holiday Calendar' },
   [ROUTES.SETTINGS_CONTRACT_SIGNERS]: { parent: ROUTES.SETTINGS, label: 'Contract Signers' },
+  [ROUTES.SETTINGS_FINANCIAL]: { parent: ROUTES.SETTINGS, label: 'Financial Settings' },
 };
 
 /**

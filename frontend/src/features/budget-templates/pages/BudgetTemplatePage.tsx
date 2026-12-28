@@ -25,7 +25,8 @@ import { useDefaultBudgetTemplate, useDeleteTemplateLine, useReorderTemplateLine
 import type { BudgetTemplateLine } from '@/features/budgets/types';
 import { formatMoney } from '@/features/budgets/utils/money';
 import { TemplateLineModal } from '../components/TemplateLineModal';
-import { ContingencySettingsCard } from '@/features/contingency/components/ContingencySettingsCard';
+import { Link } from 'react-router-dom';
+import { ROUTES } from '@/constants/routes';
 
 /**
  * Budget Templates (sidebar; Task 2.1). One standard layout, from land
@@ -160,7 +161,10 @@ export function BudgetTemplatePage() {
         onCancel={() => setDeleteTarget(null)}
       />
 
-      <ContingencySettingsCard />
+      <p className="text-sm text-secondary-500">
+        Contingency percentages, alert levels, approval limits and finance emails are in{' '}
+        <Link to={ROUTES.SETTINGS_FINANCIAL} className="font-medium text-primary-600 hover:underline">Settings → Financial Settings</Link>.
+      </p>
     </div>
   );
 }

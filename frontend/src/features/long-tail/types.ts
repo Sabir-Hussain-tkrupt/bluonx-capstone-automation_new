@@ -44,6 +44,11 @@ export interface Escrow {
   document_path: string | null;
   document_name: string | null;
   notes: string | null;
+  /** Cash only: % of the posted cash used on the works that does not come back. */
+  kept_percent: string;
+  kept_line_id: string | null;
+  /** Budget line "Escrow cash not returned" (secured amount x kept_percent). */
+  kept_line_amount: string;
 }
 
 export interface EscrowDefect {

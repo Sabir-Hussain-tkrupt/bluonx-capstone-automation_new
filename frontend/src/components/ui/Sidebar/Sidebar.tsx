@@ -9,6 +9,8 @@ export interface SidebarItem {
   href: string;
   icon: React.ReactNode;
   badge?: number;
+  /** Other paths that also highlight this item (e.g. the pages a hub links to). */
+  matchPaths?: string[];
 }
 
 export interface SidebarSection {
@@ -141,7 +143,7 @@ export function Sidebar({
             )}
             <ul className="space-y-1 px-2">
               {section.items.map((item) => {
-                const active = isActive(currentPath, item.href);
+                const active = [item.href, ...(item.matchPaths ?? [])].some((h) => isActive(currentPath, h));
                 return (
                   <li key={item.id}>
                     <Link

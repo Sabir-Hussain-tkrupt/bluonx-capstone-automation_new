@@ -97,3 +97,21 @@ def test_hoa_takes_cash_only():
     with pytest.raises(ValueError, match="HOA takes cash only"):
         EscrowSave(**base, security_form="bond")
     assert EscrowSave(**{**base, "beneficiary": "city"}, security_form="bond").security_form == "bond"
+
+
+def test_part_of_the_cash_not_returned():
+    from decimal import Decimal
+
+    from app.models.long_tail import EscrowSave
+
+    base = {"name": "Trails", "beneficiary": "hoa", "covered_areas": ["Trails"], "secured_amount": Decimal("10000"),
+            "security_form": "cash"}
+    assert EscrowSave(**base).kept_percent == 0
+    assert EscrowSave(**base, kept_percent=Decimal("25")).kept_percent == Decimal("25")
+    for bad in (Decimal("-1"), Decimal("100.01")):
+        with pytest.raises(ValueError):
+            EscrowSave(**base, kept_percent=bad)
+    bond = {**base, "beneficiary": "city", "security_form": "bond", "holder_name": "Insurer"}
+    assert EscrowSave(**bond).kept_percent == 0
+    with pytest.raises(ValueError, match="Only cash escrows"):
+        EscrowSave(**bond, kept_percent=Decimal("10"))

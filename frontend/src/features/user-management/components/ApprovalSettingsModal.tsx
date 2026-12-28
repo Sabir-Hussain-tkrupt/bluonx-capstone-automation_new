@@ -77,7 +77,7 @@ function Form({ me, everyone, onClose }: { me: ApproverSettings; everyone: Appro
         label="Approval limit ($)"
         htmlFor="as-limit"
         error={error}
-        hint={manages ? 'Empty = no limit for managers.' : 'Empty = the default field manager limit (Contingency settings).'}
+        hint={manages ? 'Empty = no limit for managers.' : 'Empty = the default field manager limit (Settings → Financial Settings).'}
       >
         <TextInput id="as-limit" inputMode="decimal" placeholder="Default" value={limit} onChange={(e) => setLimit(e.target.value)} />
       </FormField>

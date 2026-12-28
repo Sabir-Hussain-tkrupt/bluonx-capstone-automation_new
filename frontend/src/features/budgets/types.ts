@@ -26,6 +26,8 @@ export type LineSubtype =
   | 'engineering'
   | 'escrow_bond_premium'
   | 'escrow_repairs'
+  /** Cash escrow / HOA cash used on the works, not returned (created by the escrow). */
+  | 'escrow_cash_kept'
   | 'property_tax'
   | 'other'
   /** Balancing line that keeps a draft budget at the project's Budget value. */

@@ -85,7 +85,7 @@ export function LongTailTab({ projectId, readOnly = false }: { projectId: string
 
       <Card
         title="HOA"
-        subtitle="Landscaping, trails, common areas and benches handed to the HOA. Cash is posted with the HOA and comes back when it signs off."
+        subtitle="Landscaping, trails, common areas and benches handed to the HOA. Cash is posted with the HOA and comes back when it signs off, less any part used on the works."
         padding="md"
         actions={
           <div className="flex flex-wrap gap-2">
@@ -216,6 +216,9 @@ function EscrowTable({ escrows, hoa = false, onOpen }: { escrows: Escrow[]; hoa?
               <td className="px-4 py-3 text-right tabular-nums">
                 {formatMoney(e.secured_amount)}
                 {hoa && e.security_form === 'bond' && <div className="text-xs text-warning-700">Set up as a bond: edit to change to cash</div>}
+                {e.security_form === 'cash' && Number(e.kept_percent) > 0 && (
+                  <div className="text-xs text-secondary-500">{Number(e.kept_percent)}% not returned ({formatMoney(e.kept_line_amount)})</div>
+                )}
               </td>
               {!hoa && <td className="px-4 py-3 text-right tabular-nums">{formatMoney(e.premium_line_amount)}</td>}
               <td className="px-4 py-3 text-right tabular-nums">

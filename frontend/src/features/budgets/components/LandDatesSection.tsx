@@ -30,8 +30,8 @@ function daysLeft(d: LandCriticalDate): number {
 
 /**
  * v1.1 (Task 2.3) — the land contract's critical dates. The project manager and
- * the land team are reminded before each open date (Budget Templates →
- * Contingency settings → land reminder days). "Done" stops the reminders.
+ * the land team are reminded before each open date (Settings → Financial Settings →
+ * land reminder days). "Done" stops the reminders.
  */
 export function LandDatesSection({ projectId, line, canEdit }: { projectId: string; line: BudgetLine; canEdit: boolean }) {
   const { toast } = useToast();
