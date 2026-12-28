@@ -100,7 +100,7 @@ export function BudgetTab({ projectId, readOnly = false }: BudgetTabProps) {
   // contingency = pct of the base where base = total - land - contingency
   // (land is $0 before the budget exists), i.e. total x pct / (100 + pct).
   // Empty field = the project's own % if it has one, else the saved default
-  // (Budget Templates → Contingency settings), the same order the database uses.
+  // (Settings → Financial Settings), the same order the database uses.
   const projectPct = summary?.contingency_percent != null ? Number(summary.contingency_percent) : null;
   const defaultPct = Number(contingencySettings.data?.default_contingency_percent ?? 15);
   const fallbackPct = projectPct ?? defaultPct;
@@ -255,7 +255,7 @@ export function BudgetTab({ projectId, readOnly = false }: BudgetTabProps) {
         >
           <div className="space-y-4">
             <p className="text-sm text-secondary-600">
-              The budget starts from the standard template (Budget Templates in the sidebar). Every task becomes a line in
+              The budget starts from the standard template (Templates → Budget Templates). Every task becomes a line in
               template order. Tasks that are already awarded come in at their award amount as committed. You can add,
               remove, reorder and edit lines until you baseline.
             </p>

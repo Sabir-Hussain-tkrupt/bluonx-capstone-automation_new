@@ -126,15 +126,18 @@ describe('resolveTrail', () => {
   it('builds the bid template trails', () => {
     expect(shape(resolveTrail('/bid-templates'))).toEqual([
       ['Dashboard', '/dashboard'],
+      ['Templates', '/templates'],
       ['Bid Templates', undefined],
     ]);
     expect(shape(resolveTrail(`/bid-templates/${TEMPLATE}`))).toEqual([
       ['Dashboard', '/dashboard'],
+      ['Templates', '/templates'],
       ['Bid Templates', '/bid-templates'],
       [`{bidTemplate:${TEMPLATE}}`, undefined],
     ]);
     expect(shape(resolveTrail(`/bid-templates/${TEMPLATE}/edit`))).toEqual([
       ['Dashboard', '/dashboard'],
+      ['Templates', '/templates'],
       ['Bid Templates', '/bid-templates'],
       [`{bidTemplate:${TEMPLATE}}`, `/bid-templates/${TEMPLATE}`],
       ['Edit', undefined],
@@ -147,6 +150,7 @@ describe('resolveTrail', () => {
     // as a template name and link the crumb at a template that does not exist.
     expect(shape(resolveTrail('/bid-templates/new'))).toEqual([
       ['Dashboard', '/dashboard'],
+      ['Templates', '/templates'],
       ['Bid Templates', '/bid-templates'],
       ['New Template', undefined],
     ]);
@@ -189,7 +193,7 @@ describe('resolveTrail', () => {
     expect(projectCrumb(`/projects/${PROJECT}/tasks/${TASK}/milestones/${MILESTONE}`))
       .toBe(`/projects/${PROJECT}?tab=tasks`);
     // And not where the child does not sit in a tab.
-    expect(resolveTrail(`/bid-templates/${TEMPLATE}/edit`)[1].href)
+    expect(resolveTrail(`/bid-templates/${TEMPLATE}/edit`)[2].href)
       .toBe('/bid-templates');
   });
 

@@ -70,6 +70,31 @@ def test_escrow_cash_out_then_in_and_its_lines():
     assert months(s) == {"2027-01:out": D("10800"), "2028-02:in": D("10000"), "2027-11:out": D("1000")}
 
 
+def test_cash_escrow_returns_only_the_part_not_kept():
+    # $10,000 cash posted, 20% used on the works: $2,000 is never returned and its
+    # "cash not returned" line adds no cash row of its own (it is in the posted cash).
+    s = cs.build({
+        "lines": [line("prem", "0", start=None, end=None), line("rep", "0", start=None, end=None),
+                  line("kept", "2000", start=None, end=None)],
+        "escrows": [{"id": "e1", "name": "HOA reserve", "form": "cash", "secured": "10000", "status": "released",
+                     "posted": "2027-01-10", "release": "2028-02-01", "premium_line_id": "prem",
+                     "repair_line_id": "rep", "kept_line_id": "kept", "kept": "2000",
+                     "premium_date": "2027-01-10", "repair_date": "2027-11-05"}],
+    })
+    assert months(s) == {"2027-01:out": D("10000"), "2028-02:in": D("8000")}
+    assert s.unscheduled == []
+
+
+def test_bond_never_keeps_cash():
+    s = cs.build({
+        "lines": [line("prem", "0", start=None, end=None), line("rep", "0", start=None, end=None)],
+        "escrows": [{"id": "e1", "name": "Roads", "form": "bond", "secured": "10000", "status": "posted",
+                     "posted": "2027-01-10", "release": "2028-02-01", "premium_line_id": "prem",
+                     "repair_line_id": "rep", "kept_line_id": None, "kept": "0"}],
+    })
+    assert months(s) == {}
+
+
 def test_closed_months_are_kept_and_cash_moves_to_the_next_open_month():
     s = cs.build({
         "lines": [line(amount="3000", start="2027-01-01", end="2027-03-31", terms=0)],

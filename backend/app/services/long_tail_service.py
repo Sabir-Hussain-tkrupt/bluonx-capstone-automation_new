@@ -244,7 +244,8 @@ def overview(db: Client, project_id: str, user: dict) -> dict:
     contingency = _d(cont[0]["budget_amount"]) if cont else Decimal("0")
 
     open_escrows = [e for e in escrows if e["status"] in OPEN_ESCROW]
-    escrow_costs = sum((_d(e["premium_line_amount"]) + _d(e["repair_line_amount"]) for e in open_escrows), Decimal("0"))
+    escrow_costs = sum((_d(e["premium_line_amount"]) + _d(e["repair_line_amount"]) + _d(e.get("kept_line_amount"))
+                        for e in open_escrows), Decimal("0"))
     open_taxes = [t for t in taxes if t["status"] in ("estimated", "billed", "in_approval")]
     tax_open = sum((_d(t["amount_due"]) for t in open_taxes), Decimal("0"))
     horizon = (date.today() + timedelta(days=365)).isoformat()

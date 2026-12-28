@@ -74,6 +74,12 @@ function Body({ e, readOnly, onEdit }: { e: EscrowDetail; readOnly: boolean; onE
         <Item label={hoa ? 'Cash posted with the HOA' : 'Value of the works'} value={formatMoney(e.secured_amount)} />
         {!hoa && <Item label="Cost 1: premium line" value={formatMoney(e.premium_line_amount)} />}
         <Item label={hoa ? 'Repairs line' : 'Cost 2: repairs line'} value={formatMoney(e.repair_line_amount)} />
+        {e.security_form === 'cash' && Number(e.kept_percent) > 0 && (
+          <>
+            <Item label={`Not returned (${Number(e.kept_percent)}%)`} value={formatMoney(e.kept_line_amount)} />
+            <Item label="Comes back on release" value={formatMoney(Number(e.secured_amount) - Number(e.kept_line_amount))} />
+          </>
+        )}
         {e.security_form === 'bond' && <Item label="Holder" value={e.holder_name ?? '—'} />}
         {e.security_form === 'bond' && <Item label="Bond expires" value={formatDateOnly(e.bond_expiry_date)} />}
         <Item label="Repair estimate" value={`${formatMoney(e.repair_estimate)}${e.jurisdiction_name ? ` (${e.jurisdiction_name})` : ''}`} />

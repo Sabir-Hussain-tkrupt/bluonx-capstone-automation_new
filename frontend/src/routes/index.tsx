@@ -32,6 +32,8 @@ import { BidTemplateFormPage } from '@/features/bid-templates/pages/BidTemplateF
 import { TaskTemplateListPage } from '@/features/task-templates';
 import { NotificationsPage } from '@/features/notifications/pages/NotificationsPage';
 import { SettingsPage } from '@/pages/SettingsPage';
+import { TemplatesPage } from '@/pages/TemplatesPage';
+import { FinancialSettingsPage } from '@/pages/FinancialSettingsPage';
 import { TradesSettingsPage } from '@/features/trades';
 import { UserManagementPage } from '@/features/user-management';
 import { HolidayCalendarPage } from '@/features/holidays';
@@ -127,6 +129,7 @@ export function AppRoutes() {
         <Route path={ROUTES.OWNER_PROJECT} element={<OwnerProjectPage />} />
         <Route path={ROUTES.PAYMENT_DETAIL} element={<PaymentsPage />} />
         <Route path={ROUTES.FINANCIAL_ALERT_DETAIL} element={<FinancialAlertPage />} />
+        <Route path={ROUTES.TEMPLATES} element={<TemplatesPage />} />
         <Route path={ROUTES.BID_TEMPLATES} element={<BidTemplateListPage />} />
         <Route path={ROUTES.TASK_TEMPLATES} element={<TaskTemplateListPage />} />
         <Route path={ROUTES.BID_TEMPLATE_NEW} element={<BidTemplateFormPage />} />
@@ -170,6 +173,14 @@ export function AppRoutes() {
           element={
             <ProtectedRoute requiredRole="admin">
               <ContractSignersPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={ROUTES.SETTINGS_FINANCIAL}
+          element={
+            <ProtectedRoute requiredRole="admin">
+              <FinancialSettingsPage />
             </ProtectedRoute>
           }
         />

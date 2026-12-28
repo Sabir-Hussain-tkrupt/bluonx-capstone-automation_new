@@ -130,7 +130,7 @@ function ContingencySettingsForm({ initial }: { initial: ContingencySettings }) 
         land_reminder_days: landDays,
       },
       {
-        onSuccess: () => toast({ variant: 'success', message: 'Contingency settings saved.' }),
+        onSuccess: () => toast({ variant: 'success', message: 'Financial settings saved.' }),
         onError: (e) => toast({ variant: 'danger', message: errorMessage(e, 'Could not save the settings.') }),
       },
     );
@@ -141,7 +141,7 @@ function ContingencySettingsForm({ initial }: { initial: ContingencySettings }) 
 
   return (
     <Card
-      title="Contingency settings"
+      title="Contingency, alerts and approvals"
       subtitle="Apply to every project. A project's own % (set on its Budget tab) overrides the default."
       actions={<Button size="sm" onClick={save} isLoading={update.isPending}>Save</Button>}
       padding="md"

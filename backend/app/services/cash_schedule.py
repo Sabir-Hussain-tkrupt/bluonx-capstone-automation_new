@@ -12,8 +12,9 @@ bank account:
     the retainage % of a progress contract is held back until the end;
   * an approved payment is paid on its expected payment date instead;
   * each phased land closing is paid in the month of its closing date;
-  * escrow cash goes out when posted and comes back when released; the escrow
-    premium / repair lines and each property tax instalment are paid on their
+  * escrow cash goes out when posted and comes back when released, less the
+    part that is not returned (its "cash not returned" line is paid out of the
+    posted cash, so it adds no row of its own); the escrow premium / repair lines and each property tax instalment are paid on their
     own dates;
   * overlapping items simply add up in the same month.
 
@@ -162,14 +163,21 @@ def build(data: dict) -> Schedule:
         eid = str(e["id"])
         escrow_lines[str(e["premium_line_id"])] = (eid, to_date(e.get("premium_date")))
         escrow_lines[str(e["repair_line_id"])] = (eid, to_date(e.get("repair_date")))
+        # Cash not returned: its line is paid out of the posted cash, so it never adds a cash row.
+        kept = min(dec(e.get("kept")), dec(e["secured"])) if e.get("form") == "cash" else ZERO
+        if e.get("kept_line_id"):
+            kept_line = str(e["kept_line_id"])
+            plan(kept_line, dec((lines.get(kept_line) or {}).get("amount")))
         if e.get("form") == "cash" and e.get("posted") and e.get("status") != "planned":
             secured = dec(e["secured"])
             if f"escrow:{eid}:out" not in closed_keys:
                 add(Row(month_start(to_date(e["posted"])), secured, "out", "land", escrow_id=eid,
                         note=f"Escrow cash posted: {e['name']}"))
             if e.get("release") and f"escrow:{eid}:in" not in closed_keys:
-                add(Row(month_start(to_date(e["release"])), secured, "in", "land", escrow_id=eid,
-                        note=f"Escrow cash returned: {e['name']}"))
+                note = f"Escrow cash returned: {e['name']}"
+                if kept > 0:
+                    note += f" (${kept:,.2f} not returned)"
+                add(Row(month_start(to_date(e["release"])), secured - kept, "in", "land", escrow_id=eid, note=note))
 
     taxes_by_line: dict[str, list[dict]] = {}
     for t in data.get("taxes") or []:

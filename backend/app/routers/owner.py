@@ -66,5 +66,5 @@ async def send_weekly_now(
     """Send the weekly owner summary now (to the configured recipients)."""
     result = await owner_weekly_summary.send_summary(db, email_service)
     if not result["recipients"]:
-        raise HTTPException(status_code=422, detail="Add the owner summary emails in Contingency settings first.")
+        raise HTTPException(status_code=422, detail="Add the owner summary emails in Settings → Financial Settings first.")
     return result
