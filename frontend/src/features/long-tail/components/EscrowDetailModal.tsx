@@ -14,7 +14,7 @@ import { errorMessage } from '@/lib/api';
 import { formatDateOnly } from '@/lib/format';
 import { formatDateTime, textareaClass } from '@/features/contingency/components/shared';
 import { formatMoney, parseMoneyInput } from '@/features/budgets/utils/money';
-import { BENEFICIARY_LABELS, ESCROW_STATUS, FIELD_STEPS, escrowStatusLabel, stepLabel } from '../constants';
+import { BENEFICIARY_LABELS, ESCROW_STATUS, FIELD_STEPS, escrowIsOpen, escrowStatusLabel, stepLabel } from '../constants';
 import { openEscrowDocument, useEscrow, useLongTailWrite, useUploadEscrowDocument } from '../hooks/useLongTail';
 import type { EscrowDefect, EscrowDetail } from '../types';
 import { EscrowFormModal } from './EscrowFormModal';
@@ -48,8 +48,9 @@ function Body({ e, readOnly, onEdit }: { e: EscrowDetail; readOnly: boolean; onE
   const [panel, setPanel] = useState<Panel>(null);
   const hoa = e.beneficiary === 'hoa';
   const can = e.permissions;
-  const open = !['released', 'cancelled'].includes(e.status);
-  const defectsEditable = ['inspection', 'corrections'].includes(e.status) && can.record_works && !readOnly;
+  const open = escrowIsOpen(e);
+  /** An HOA has no spent / repair amount, so no defect list. */
+  const defectsEditable = !hoa && ['inspection', 'corrections'].includes(e.status) && can.record_works && !readOnly;
 
   const run = (method: 'post' | 'put', url: string, body: unknown, message: string) =>
     write.mutate({ method, url, body }, {
@@ -73,20 +74,23 @@ function Body({ e, readOnly, onEdit }: { e: EscrowDetail; readOnly: boolean; onE
       <dl className="grid grid-cols-2 gap-3 rounded-lg border border-secondary-200 bg-secondary-50 px-3 py-2 text-sm md:grid-cols-3">
         <Item label={hoa ? 'Cash posted with the HOA' : 'Value of the works'} value={formatMoney(e.secured_amount)} />
         {!hoa && <Item label="Cost 1: premium line" value={formatMoney(e.premium_line_amount)} />}
-        <Item label={hoa ? 'Repairs line' : 'Cost 2: repairs line'} value={formatMoney(e.repair_line_amount)} />
-        {e.security_form === 'cash' && Number(e.kept_percent) > 0 && (
+        {hoa ? (
+          <Item label="Comes back" value="Nothing: all of it is spent" />
+        ) : (
           <>
-            <Item label={`Not returned (${Number(e.kept_percent)}%)`} value={formatMoney(e.kept_line_amount)} />
-            <Item label="Comes back on release" value={formatMoney(Number(e.secured_amount) - Number(e.kept_line_amount))} />
+            <Item label={`Cost 2: spent (${Number(e.spent_percent ?? 0)}%)`} value={formatMoney(e.repair_line_amount)} />
+            {e.security_form === 'cash' && (
+              <Item label="Comes back on release"
+                value={formatMoney(Math.max(0, Number(e.secured_amount) - Number(e.repair_line_amount)))} />
+            )}
           </>
         )}
         {e.security_form === 'bond' && <Item label="Holder" value={e.holder_name ?? '—'} />}
         {e.security_form === 'bond' && <Item label="Bond expires" value={formatDateOnly(e.bond_expiry_date)} />}
-        <Item label="Repair estimate" value={`${formatMoney(e.repair_estimate)}${e.jurisdiction_name ? ` (${e.jurisdiction_name})` : ''}`} />
         <Item label="Posted" value={formatDateOnly(e.posted_date)} />
         <Item label="Inspection walk" value={formatDateOnly(e.inspection_date)} />
         <Item label={hoa ? 'HOA sign-off' : 'Government sign-off'} value={e.signoff_date ? `${formatDateOnly(e.signoff_date)} · ${e.signoff_by ?? ''}` : '—'} />
-        <Item label={e.released_date ? 'Released' : 'Expected release'} value={formatDateOnly(e.released_date ?? e.expected_release_date)} />
+        {!hoa && <Item label={e.released_date ? 'Released' : 'Expected release'} value={formatDateOnly(e.released_date ?? e.expected_release_date)} />}
       </dl>
       {e.inspection_notes && <p className="text-sm text-secondary-700">Inspection: {e.inspection_notes}</p>}
 
@@ -147,33 +151,35 @@ function Body({ e, readOnly, onEdit }: { e: EscrowDetail; readOnly: boolean; onE
           onSave={(body) =>
             run(panel.defect ? 'put' : 'post',
               panel.defect ? `${API_ENDPOINTS.ESCROW_DEFECTS(e.id)}/${panel.defect.id}` : API_ENDPOINTS.ESCROW_DEFECTS(e.id),
-              body, 'Defect saved. The repairs line follows the defect list.')} />
+              body, 'Defect saved. The spent line follows the defect list.')} />
       )}
 
-      <div>
-        <div className="mb-2 flex items-center justify-between">
-          <h4 className="text-sm font-semibold text-secondary-900">Defect list ({formatMoney(e.defects_total)})</h4>
-          {defectsEditable && <Button size="sm" variant="outline" onClick={() => setPanel({ kind: 'defect' })}>Add defect</Button>}
+      {!hoa && (
+        <div>
+          <div className="mb-2 flex items-center justify-between">
+            <h4 className="text-sm font-semibold text-secondary-900">Defect list ({formatMoney(e.defects_total)})</h4>
+            {defectsEditable && <Button size="sm" variant="outline" onClick={() => setPanel({ kind: 'defect' })}>Add defect</Button>}
+          </div>
+          {e.defects.length === 0 ? (
+            <p className="text-sm text-secondary-500">No defects recorded.</p>
+          ) : (
+            <ul className="divide-y divide-secondary-100 rounded-lg border border-secondary-200 text-sm">
+              {e.defects.map((d) => (
+                <li key={d.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                  <div className="min-w-0">
+                    <div className="text-secondary-900">{d.description}</div>
+                    <div className="text-xs text-secondary-500">{d.location ?? ''} {formatMoney(d.repair_cost)}</div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <StatusBadge status={d.status} variant={d.status === 'open' ? 'warning' : 'success'} size="sm" />
+                    {defectsEditable && <Button size="sm" variant="ghost" onClick={() => setPanel({ kind: 'defect', defect: d })}>Edit</Button>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
-        {e.defects.length === 0 ? (
-          <p className="text-sm text-secondary-500">No defects recorded.</p>
-        ) : (
-          <ul className="divide-y divide-secondary-100 rounded-lg border border-secondary-200 text-sm">
-            {e.defects.map((d) => (
-              <li key={d.id} className="flex items-center justify-between gap-2 px-3 py-2">
-                <div className="min-w-0">
-                  <div className="text-secondary-900">{d.description}</div>
-                  <div className="text-xs text-secondary-500">{d.location ?? ''} {formatMoney(d.repair_cost)}</div>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <StatusBadge status={d.status} variant={d.status === 'open' ? 'warning' : 'success'} size="sm" />
-                  {defectsEditable && <Button size="sm" variant="ghost" onClick={() => setPanel({ kind: 'defect', defect: d })}>Edit</Button>}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      )}
 
       <div>
         <h4 className="mb-2 text-sm font-semibold text-secondary-900">History</h4>

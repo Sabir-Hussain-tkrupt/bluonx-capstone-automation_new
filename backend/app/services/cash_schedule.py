@@ -13,9 +13,10 @@ bank account:
   * an approved payment is paid on its expected payment date instead;
   * each phased land closing is paid in the month of its closing date;
   * escrow cash goes out when posted and comes back when released, less the
-    part that is not returned (its "cash not returned" line is paid out of the
-    posted cash, so it adds no row of its own); the escrow premium / repair lines and each property tax instalment are paid on their
-    own dates;
+    spent part (its "Escrow spent" line is paid out of the posted cash, so it
+    adds no row of its own; an HOA spends all of it, so nothing comes back);
+    a bond's premium and spent lines and each property tax instalment are
+    paid on their own dates;
   * overlapping items simply add up in the same month.
 
 Closed months are never touched: what they already hold is taken off a line
@@ -161,23 +162,33 @@ def build(data: dict) -> Schedule:
     escrow_lines: dict[str, tuple[str, date | None]] = {}
     for e in data.get("escrows") or []:
         eid = str(e["id"])
+        cash = e.get("form") == "cash"
         escrow_lines[str(e["premium_line_id"])] = (eid, to_date(e.get("premium_date")))
-        escrow_lines[str(e["repair_line_id"])] = (eid, to_date(e.get("repair_date")))
-        # Cash not returned: its line is paid out of the posted cash, so it never adds a cash row.
-        kept = min(dec(e.get("kept")), dec(e["secured"])) if e.get("form") == "cash" else ZERO
-        if e.get("kept_line_id"):
-            kept_line = str(e["kept_line_id"])
-            plan(kept_line, dec((lines.get(kept_line) or {}).get("amount")))
-        if e.get("form") == "cash" and e.get("posted") and e.get("status") != "planned":
+        spent_lines = [str(e["repair_line_id"])] + ([str(e["kept_line_id"])] if e.get("kept_line_id") else [])
+        spent = ZERO
+        if cash:
+            # Cash escrow / HOA: the spent part is paid out of the posted cash, so its line adds no cash row.
+            for line_id in spent_lines:
+                amount = dec((lines.get(line_id) or {}).get("amount"))
+                plan(line_id, amount)
+                spent += amount
+        else:
+            # Bond: the spent amount is our own money, paid on its date.
+            escrow_lines[spent_lines[0]] = (eid, to_date(e.get("repair_date")))
+            for line_id in spent_lines[1:]:
+                plan(line_id, dec((lines.get(line_id) or {}).get("amount")))
+        if cash and e.get("posted") and e.get("status") != "planned":
             secured = dec(e["secured"])
+            spent = min(spent, secured)
             if f"escrow:{eid}:out" not in closed_keys:
                 add(Row(month_start(to_date(e["posted"])), secured, "out", "land", escrow_id=eid,
                         note=f"Escrow cash posted: {e['name']}"))
-            if e.get("release") and f"escrow:{eid}:in" not in closed_keys:
+            back = secured - spent
+            if e.get("release") and back > 0 and f"escrow:{eid}:in" not in closed_keys:
                 note = f"Escrow cash returned: {e['name']}"
-                if kept > 0:
-                    note += f" (${kept:,.2f} not returned)"
-                add(Row(month_start(to_date(e["release"])), secured - kept, "in", "land", escrow_id=eid, note=note))
+                if spent > 0:
+                    note += f" (${spent:,.2f} spent)"
+                add(Row(month_start(to_date(e["release"])), back, "in", "land", escrow_id=eid, note=note))
 
     taxes_by_line: dict[str, list[dict]] = {}
     for t in data.get("taxes") or []:

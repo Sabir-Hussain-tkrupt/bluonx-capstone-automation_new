@@ -99,19 +99,28 @@ def test_hoa_takes_cash_only():
     assert EscrowSave(**{**base, "beneficiary": "city"}, security_form="bond").security_form == "bond"
 
 
-def test_part_of_the_cash_not_returned():
+def test_spent_percent():
     from decimal import Decimal
 
     from app.models.long_tail import EscrowSave
 
-    base = {"name": "Trails", "beneficiary": "hoa", "covered_areas": ["Trails"], "secured_amount": Decimal("10000"),
+    city = {"name": "Roads", "beneficiary": "city", "covered_areas": ["Roads"], "secured_amount": Decimal("10000"),
             "security_form": "cash"}
-    assert EscrowSave(**base).kept_percent == 0
-    assert EscrowSave(**base, kept_percent=Decimal("25")).kept_percent == Decimal("25")
+    assert EscrowSave(**city).spent_percent == Decimal("10")
+    assert EscrowSave(**city, spent_percent=Decimal("25")).spent_percent == Decimal("25")
     for bad in (Decimal("-1"), Decimal("100.01")):
         with pytest.raises(ValueError):
-            EscrowSave(**base, kept_percent=bad)
-    bond = {**base, "beneficiary": "city", "security_form": "bond", "holder_name": "Insurer"}
-    assert EscrowSave(**bond).kept_percent == 0
-    with pytest.raises(ValueError, match="Only cash escrows"):
-        EscrowSave(**bond, kept_percent=Decimal("10"))
+            EscrowSave(**city, spent_percent=bad)
+    # An HOA spends all of its cash and has no release date.
+    hoa = EscrowSave(**{**city, "beneficiary": "hoa"}, spent_percent=Decimal("5"),
+                     expected_release_date="2028-01-01")
+    assert hoa.spent_percent == Decimal("100")
+    assert hoa.expected_release_date is None
+
+def test_hoa_is_complete_at_sign_off():
+    from app.services.long_tail_service import is_open
+
+    assert is_open({"beneficiary": "city", "status": "signed_off"}) is True
+    assert is_open({"beneficiary": "hoa", "status": "signed_off"}) is False
+    assert is_open({"beneficiary": "hoa", "status": "posted"}) is True
+    assert is_open({"beneficiary": "city", "status": "released"}) is False

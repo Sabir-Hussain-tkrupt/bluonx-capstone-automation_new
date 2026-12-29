@@ -51,12 +51,11 @@ class EscrowSave(BluOnXBase):
     bond_number: str | None = Field(default=None, max_length=100)
     bond_expiry_date: date | None = None
     jurisdiction_id: UUID | None = None
-    # NULL = the jurisdiction's repair % of the secured value.
-    repair_estimate: Decimal | None = Field(default=None, ge=0, max_digits=15, decimal_places=2)
+    # Spent = this % of the protection amount (secured_amount); never comes back.
+    # Default 10 %. An HOA is always 100 % (the database forces it).
+    spent_percent: Decimal = Field(default=Decimal("10"), ge=0, le=100, max_digits=5, decimal_places=2)
     expected_release_date: date | None = None
     notes: str | None = Field(default=None, max_length=4000)
-    # Cash only: % of the posted cash used on the works that does not come back on release.
-    kept_percent: Decimal = Field(default=Decimal("0"), ge=0, le=100, max_digits=5, decimal_places=2)
 
     _strip = field_validator("name", "holder_name", "bond_number", "notes")(_clean)
 
@@ -73,8 +72,10 @@ class EscrowSave(BluOnXBase):
         # The HOA is guaranteed by cash only: no bond, no premium.
         if self.beneficiary == "hoa" and self.security_form != "cash":
             raise ValueError("The HOA takes cash only, not a bond")
-        if self.security_form == "bond" and self.kept_percent > 0:
-            raise ValueError("Only cash escrows can keep part of the cash. A bond keeps none.")
+        if self.beneficiary == "hoa":
+            # All of the HOA's cash is spent; nothing comes back.
+            self.spent_percent = Decimal("100")
+            self.expected_release_date = None
         return self
 
 

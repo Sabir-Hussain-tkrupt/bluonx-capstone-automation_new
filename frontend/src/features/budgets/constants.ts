@@ -18,7 +18,7 @@ export const LINE_SUBTYPE_LABELS: Record<LineSubtype, string> = {
   due_diligence: 'Due diligence',
   engineering: 'Engineering',
   escrow_bond_premium: 'Escrow bond premium',
-  escrow_repairs: 'Escrow repairs',
+  escrow_repairs: 'Escrow spent',
   escrow_cash_kept: 'Escrow cash not returned',
   property_tax: 'Property tax',
   other: 'Other',

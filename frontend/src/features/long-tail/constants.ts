@@ -22,9 +22,13 @@ export const STEP_LABEL: Record<string, string> = {
   cancelled: 'Cancel escrow',
 };
 
-/** An escrow owed to the HOA is signed off by the HOA, not the government. */
+/** An HOA has no release: it is complete once the HOA signs off. */
 export const escrowStatusLabel = (status: string, beneficiary: string) =>
-  beneficiary === 'hoa' && status === 'signed_off' ? 'HOA sign-off' : ESCROW_STATUS[status].label;
+  beneficiary === 'hoa' && status === 'signed_off' ? 'Complete' : ESCROW_STATUS[status].label;
+
+/** Still to finish: not released or cancelled, and an HOA not yet signed off. */
+export const escrowIsOpen = (e: { status: string; beneficiary: string }) =>
+  !['released', 'cancelled'].includes(e.status) && !(e.beneficiary === 'hoa' && e.status === 'signed_off');
 
 export const stepLabel = (step: string, beneficiary: string) => {
   if (beneficiary !== 'hoa') return STEP_LABEL[step];
