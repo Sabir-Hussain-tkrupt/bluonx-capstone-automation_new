@@ -168,7 +168,7 @@ export function LongTailTab({ projectId, readOnly = false }: { projectId: string
             {jurisdictions.map((j, i) => (
               <span key={j.id}>
                 {i > 0 && ', '}
-                <button type="button" className="hover:text-primary-600 hover:underline" onClick={() => setOpen({ kind: 'jurisdiction', j })}>{j.name}</button>
+                <button type="button" className="hover:text-primary-600 hover:underline" onClick={() => setOpen({ kind: 'jurisdiction', j })}>{j.name}{j.kind === 'hoa' ? ' (HOA)' : ''}</button>
               </span>
             ))}
           </p>

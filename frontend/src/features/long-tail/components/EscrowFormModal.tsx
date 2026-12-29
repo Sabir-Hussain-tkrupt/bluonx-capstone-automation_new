@@ -149,9 +149,14 @@ export function EscrowFormModal({ projectId, escrow, hoa = false, onClose }: Pro
             <TextInput id="es-kept" inputMode="decimal" value={f.kept} onChange={set('kept')} />
           </FormField>
         )}
-        <FormField label="City / county standard" htmlFor="es-j" hint="Sets the default repair estimate %.">
+        <FormField label={isHoa ? 'HOA standard' : 'City / county standard'} htmlFor="es-j" hint="Sets the default repair estimate %.">
           <Select id="es-j" value={f.jurisdiction} onChange={set('jurisdiction')}
-            options={[{ value: '', label: 'Not set' }, ...jurisdictions.map((j) => ({ value: j.id, label: j.name }))]} />
+            options={[
+              { value: '', label: 'Not set' },
+              ...jurisdictions
+                .filter((j) => (isHoa ? j.kind === 'hoa' : j.kind !== 'hoa') || j.id === f.jurisdiction)
+                .map((j) => ({ value: j.id, label: j.name })),
+            ]} />
         </FormField>
         {form === 'bond' && (
           <>

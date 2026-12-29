@@ -70,7 +70,7 @@ export function TaxYearModal({ projectId, onClose }: { projectId: string; onClos
           <TextInput id="ty-year" inputMode="numeric" value={f.year} onChange={set('year')} />
         </FormField>
         <FormField label="City / county" htmlFor="ty-j" required hint={j ? `${j.tax_installments.length} instalment(s) a year` : 'Add one under Cities & counties.'}>
-          <Select id="ty-j" value={f.j} onChange={set('j')} placeholder="Select" options={jurisdictions.map((x) => ({ value: x.id, label: x.name }))} />
+          <Select id="ty-j" value={f.j} onChange={set('j')} placeholder="Select" options={jurisdictions.filter((x) => x.kind !== 'hoa' || x.id === f.j).map((x) => ({ value: x.id, label: x.name }))} />
         </FormField>
         <FormField label="Estimate from" htmlFor="ty-basis" className="md:col-span-2">
           <Select id="ty-basis" value={f.basis} onChange={set('basis')} options={Object.entries(BASIS_LABELS).map(([value, label]) => ({ value, label }))} />
@@ -192,13 +192,18 @@ export function JurisdictionModal({ jurisdiction, onClose }: { jurisdiction?: Ju
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((s) => ({ ...s, [k]: e.target.value }));
   const submit = () => {
     const dates = f.dates.split(',').map((d) => d.trim()).filter(Boolean).map((d) => d.split('/').map(Number));
-    const ok = dates.length > 0 && dates.every(([m, d]) => m >= 1 && m <= 12 && d >= 1 && d <= 31);
+    const isHoa = f.kind === 'hoa';
+    const ok = isHoa || (dates.length > 0 && dates.every(([m, d]) => m >= 1 && m <= 12 && d >= 1 && d <= 31));
     const pct = f.pct.toString().trim() ? parsePercentInput(f.pct.toString()) : null;
-    if (!f.name.trim() || !ok) return setError('Enter the name and due dates as month/day, e.g. 1/31, 6/30.');
+    if (!f.name.trim() || !ok) return setError(isHoa ? 'Enter the name.' : 'Enter the name and due dates as month/day, e.g. 1/31, 6/30.');
     if (f.pct.toString().trim() && pct == null) return setError('The repair % is 0 to 100.');
     const body = {
       name: f.name.trim(), kind: f.kind, state: f.state.trim() || null, repair_estimate_percent: pct,
-      tax_installments: dates.map(([month, day]) => ({ month, day })), reminder_days_before: Number(f.lead) || 30,
+      // An HOA collects no property tax: its dates are hidden and kept as they were (the column needs one).
+      tax_installments: isHoa
+        ? (jurisdiction?.tax_installments ?? [{ month: 12, day: 31 }])
+        : dates.map(([month, day]) => ({ month, day })),
+      reminder_days_before: isHoa ? (jurisdiction?.reminder_days_before ?? 30) : Number(f.lead) || 30,
     };
     save(jurisdiction ? 'put' : 'post', jurisdiction ? API_ENDPOINTS.JURISDICTION(jurisdiction.id) : API_ENDPOINTS.JURISDICTIONS, body);
   };
@@ -212,15 +217,20 @@ export function JurisdictionModal({ jurisdiction, onClose }: { jurisdiction?: Ju
             options={[{ value: 'city', label: 'City' }, { value: 'county', label: 'County' }, { value: 'hoa', label: 'HOA' }, { value: 'other', label: 'Other' }]} />
         </FormField>
         <FormField label="State" htmlFor="jr-state"><TextInput id="jr-state" value={f.state} onChange={set('state')} /></FormField>
-        <FormField label="Repairs to city standard (% of works)" htmlFor="jr-pct" hint="Default escrow repair estimate.">
+        <FormField label={f.kind === 'hoa' ? 'Repairs to HOA standard (% of works)' : 'Repairs to city standard (% of works)'} htmlFor="jr-pct"
+          hint={f.kind === 'hoa' ? 'Default repair estimate for HOA items.' : 'Default escrow repair estimate.'}>
           <TextInput id="jr-pct" inputMode="decimal" value={f.pct} onChange={set('pct')} />
         </FormField>
-        <FormField label="Tax due dates (month/day)" htmlFor="jr-dates" hint="One per instalment, e.g. 1/31, 6/30." className="md:col-span-2">
-          <TextInput id="jr-dates" value={f.dates} onChange={set('dates')} />
-        </FormField>
-        <FormField label="Remind days before" htmlFor="jr-lead" hint="And again 7 days before.">
-          <TextInput id="jr-lead" inputMode="numeric" value={f.lead} onChange={set('lead')} />
-        </FormField>
+        {f.kind !== 'hoa' && (
+          <>
+            <FormField label="Tax due dates (month/day)" htmlFor="jr-dates" hint="One per instalment, e.g. 1/31, 6/30." className="md:col-span-2">
+              <TextInput id="jr-dates" value={f.dates} onChange={set('dates')} />
+            </FormField>
+            <FormField label="Remind days before" htmlFor="jr-lead" hint="And again 7 days before.">
+              <TextInput id="jr-lead" inputMode="numeric" value={f.lead} onChange={set('lead')} />
+            </FormField>
+          </>
+        )}
       </div>
     </Modal>
   );
