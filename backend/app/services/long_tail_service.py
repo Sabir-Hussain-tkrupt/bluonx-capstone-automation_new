@@ -23,6 +23,13 @@ from app.services.financial_errors import FinancialError, call_rpc, first, money
 
 FINANCE_BUCKET = "finance-documents"
 OPEN_ESCROW = ("planned", "posted", "works_built", "inspection", "corrections", "signed_off")
+def is_open(e: dict) -> bool:
+    """Still to be finished. An HOA is complete at sign-off (no release)."""
+    if e.get("beneficiary") == "hoa" and e.get("status") == "signed_off":
+        return False
+    return e.get("status") in OPEN_ESCROW
+
+
 EVENT_LABELS = {
     "created": "Escrow set up", "updated": "Details changed", "posted": "Posted", "works_built": "Works built",
     "inspection": "Inspection walk", "corrections": "Corrections", "signed_off": "Government sign-off",
@@ -92,10 +99,12 @@ def escrow_detail(db: Client, escrow_id: str, user: dict) -> dict:
     ids = list({str(x["actor_user_id"]) for x in events if x.get("actor_user_id")})
     users = db.table("users").select("id, full_name, email").in_("id", ids).execute().data or [] if ids else []
     names = {str(u["id"]): u.get("full_name") or u.get("email") for u in users}
-    labels = EVENT_LABELS if e.get("beneficiary") != "hoa" else {**EVENT_LABELS, "signed_off": "HOA sign-off"}
+    hoa = e.get("beneficiary") == "hoa"
+    labels = EVENT_LABELS if not hoa else {**EVENT_LABELS, "signed_off": "HOA sign-off (complete)"}
     return {
         **e,
-        "next_steps": NEXT_STEP.get(e["status"], []),
+        # An HOA ends at sign-off: its cash is all spent, so there is no release.
+        "next_steps": [] if hoa and e["status"] == "signed_off" else NEXT_STEP.get(e["status"], []),
         "defects": defects,
         "history": [{**x, "label": labels.get(x["event_type"], x["event_type"]),
                      "actor_name": names.get(str(x.get("actor_user_id")))} for x in events],
@@ -243,7 +252,7 @@ def overview(db: Client, project_id: str, user: dict) -> dict:
     ).data or []
     contingency = _d(cont[0]["budget_amount"]) if cont else Decimal("0")
 
-    open_escrows = [e for e in escrows if e["status"] in OPEN_ESCROW]
+    open_escrows = [e for e in escrows if is_open(e)]
     escrow_costs = sum((_d(e["premium_line_amount"]) + _d(e["repair_line_amount"]) + _d(e.get("kept_line_amount"))
                         for e in open_escrows), Decimal("0"))
     open_taxes = [t for t in taxes if t["status"] in ("estimated", "billed", "in_approval")]

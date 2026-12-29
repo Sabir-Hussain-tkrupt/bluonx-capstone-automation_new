@@ -44,11 +44,12 @@ export interface Escrow {
   document_path: string | null;
   document_name: string | null;
   notes: string | null;
-  /** Cash only: % of the posted cash used on the works that does not come back. */
+  /** Retired (4.15): always 0. */
   kept_percent: string;
   kept_line_id: string | null;
-  /** Budget line "Escrow cash not returned" (secured amount x kept_percent). */
   kept_line_amount: string;
+  /** Share of the protection amount that is spent (the "Escrow spent" line). Default 10; HOA 100. */
+  spent_percent: string;
 }
 
 export interface EscrowDefect {
