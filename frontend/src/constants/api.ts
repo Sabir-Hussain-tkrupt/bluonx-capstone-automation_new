@@ -141,6 +141,12 @@ export const API_ENDPOINTS = {
   FINANCE_HANDOFF_RESEND: (id: string) => `/finance-handoffs/${id}/resend`,
   FINANCE_HANDOFF_DOCUMENT: (id: string) => `/finance-handoffs/${id}/document`,
   APPROVER_SETTINGS: '/approval-settings',
+
+  // Phase 10 — permissions, organisation and audit trail
+  MY_PERMISSIONS: '/users/me/permissions',
+  FINANCIAL_AUDIT: '/financial-audit',
+  FINANCIAL_AUDIT_EXPORT: '/financial-audit/export',
+  ORG_PROJECT_ASSIGNMENTS: '/org/project-assignments',
   USER_APPROVER_SETTINGS: (id: string) => `/users/${id}/approval-settings`,
 
   // Financial module — contingency health and alerts (Phase 5)

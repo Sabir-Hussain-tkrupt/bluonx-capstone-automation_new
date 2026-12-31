@@ -32,7 +32,7 @@ export interface UserAdminResponse {
   is_employee?: boolean;
 }
 
-export type FinancialRole = 'field_manager' | 'executive' | 'finance';
+export type FinancialRole = 'project_manager' | 'field_manager' | 'executive' | 'finance';
 
 /** Body for PUT /api/v1/users/{id}/roles (UserRolesUpdate). */
 export interface UserRolesUpdateRequest {

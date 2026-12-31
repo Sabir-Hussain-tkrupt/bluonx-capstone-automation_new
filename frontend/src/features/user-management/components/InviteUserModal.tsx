@@ -19,7 +19,7 @@ const inviteSchema = z.object({
   full_name: z.string().trim().min(1, 'Full name is required').max(255),
   role: z.enum(['admin', 'project_manager']),
   // Financial module: optional extra roles and the external / temporary flag.
-  roles: z.array(z.enum(['field_manager', 'executive', 'finance'])),
+  roles: z.array(z.enum(['project_manager', 'field_manager', 'executive', 'finance'])),
   external: z.boolean(),
 });
 
@@ -29,6 +29,13 @@ const roleOptions = [
   { value: 'project_manager', label: 'Project Manager' },
   { value: 'admin', label: 'Admin' },
 ];
+
+/** Roles to send, or undefined for a plain invite (byte-for-byte what it was). */
+function inviteRoles(base: InviteFormValues['role'], roles: InviteFormValues['roles']) {
+  const extra = base === 'admin' ? roles.filter((r) => r !== 'project_manager') : roles;
+  if (base === 'admin') return extra.length ? extra : undefined;
+  return extra.length === 1 && extra[0] === 'project_manager' ? undefined : extra;
+}
 
 interface InviteUserModalProps {
   isOpen: boolean;
@@ -47,7 +54,7 @@ export function InviteUserModal({ isOpen, onClose }: InviteUserModalProps) {
     formState: { errors },
   } = useForm<InviteFormValues>({
     resolver: zodResolver(inviteSchema),
-    defaultValues: { email: '', full_name: '', role: 'project_manager', roles: [], external: false },
+    defaultValues: { email: '', full_name: '', role: 'project_manager', roles: ['project_manager'], external: false },
   });
 
   const resetAndClose = () => {
@@ -63,13 +70,18 @@ export function InviteUserModal({ isOpen, onClose }: InviteUserModalProps) {
 
   const onSubmit = (data: InviteFormValues) => {
     setSubmitError(null);
+    if (data.role !== 'admin' && data.roles.length === 0) {
+      setSubmitError('Give the person at least one role.');
+      return;
+    }
     inviteUser.mutate(
       {
         email: data.email.trim(),
         full_name: data.full_name.trim(),
         role: data.role,
-        // Sent only when used, so a plain invite is byte-for-byte what it was.
-        ...(data.roles.length ? { roles: data.roles } : {}),
+        // A plain project-manager invite is byte-for-byte what it was; any other
+        // mix is sent so the server can drop "project manager" (Phase 10).
+        ...(inviteRoles(data.role, data.roles) ? { roles: inviteRoles(data.role, data.roles) } : {}),
         ...(data.external ? { is_employee: false } : {}),
       },
       {
@@ -145,8 +157,11 @@ export function InviteUserModal({ isOpen, onClose }: InviteUserModalProps) {
         </FormField>
 
         <fieldset>
-          <legend className="mb-1 block text-sm font-medium text-secondary-700">Financial roles</legend>
-          <p className="mb-1 text-xs text-secondary-500">Optional. A person can hold more than one.</p>
+          <legend className="mb-1 block text-sm font-medium text-secondary-700">Roles</legend>
+          <p className="mb-1 text-xs text-secondary-500">
+            A person can hold more than one. Untick Project Manager for someone who is only a field manager,
+            finance or executive.
+          </p>
           {FINANCIAL_ROLES.map((r) => (
             <Checkbox
               key={r.value}

@@ -1,4 +1,4 @@
-import { CalendarDays, FileSignature, LayoutGrid, Landmark, Users } from 'lucide-react';
+import { CalendarDays, FileSignature, LayoutGrid, Landmark, Network, Users } from 'lucide-react';
 import { SettingsCard } from '@/components/ui/SettingsCard';
 import { ROUTES } from '@/constants/routes';
 
@@ -42,6 +42,12 @@ export function SettingsPage() {
           title="Financial Settings"
           description="Contingency percentages, alert levels, approval limits, reminders and finance emails."
           icon={<Landmark className="h-5 w-5" aria-hidden="true" />}
+        />
+        <SettingsCard
+          to={ROUTES.SETTINGS_ORGANISATION}
+          title="Organisation"
+          description="Roles, employee or external, reporting lines, backup approvers, approval limits and project assignments."
+          icon={<Network className="h-5 w-5" aria-hidden="true" />}
         />
       </div>
     </div>

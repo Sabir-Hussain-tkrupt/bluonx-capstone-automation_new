@@ -5,6 +5,7 @@ import {
   BadgeDollarSign,
   ChartColumnBig,
   Gauge,
+  ScrollText,
   Diff,
   FileText,
   Flag,
@@ -139,6 +140,15 @@ export function DashboardLayout() {
             href: ROUTES.FINANCIAL_ALERTS,
             icon: <CircleAlert className="h-5 w-5" aria-hidden="true" />,
           },
+          // Phase 10: the financial audit trail (project managers, executives, finance, admins).
+          ...(hasAnyRole(profile, 'project_manager', 'executive', 'finance')
+            ? [{
+                id: 'financial-audit',
+                label: 'Audit Trail',
+                href: ROUTES.FINANCIAL_AUDIT,
+                icon: <ScrollText className="h-5 w-5" aria-hidden="true" />,
+              }]
+            : []),
           // One hub for bid, task and budget templates. Access to each page is unchanged:
           // bid and task templates for everyone, budget templates for admins only.
           {

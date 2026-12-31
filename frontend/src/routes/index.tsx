@@ -34,6 +34,8 @@ import { NotificationsPage } from '@/features/notifications/pages/NotificationsP
 import { SettingsPage } from '@/pages/SettingsPage';
 import { TemplatesPage } from '@/pages/TemplatesPage';
 import { FinancialSettingsPage } from '@/pages/FinancialSettingsPage';
+import { OrganisationPage } from '@/pages/OrganisationPage';
+import { AuditTrailPage } from '@/features/audit/pages/AuditTrailPage';
 import { TradesSettingsPage } from '@/features/trades';
 import { UserManagementPage } from '@/features/user-management';
 import { HolidayCalendarPage } from '@/features/holidays';
@@ -126,6 +128,7 @@ export function AppRoutes() {
         <Route path={ROUTES.PAYMENTS} element={<PaymentsPage />} />
         <Route path={ROUTES.CASH_FLOW} element={<CashFlowPage />} />
         <Route path={ROUTES.OWNER} element={<OwnerDashboardPage />} />
+        <Route path={ROUTES.FINANCIAL_AUDIT} element={<AuditTrailPage />} />
         <Route path={ROUTES.OWNER_PROJECT} element={<OwnerProjectPage />} />
         <Route path={ROUTES.PAYMENT_DETAIL} element={<PaymentsPage />} />
         <Route path={ROUTES.FINANCIAL_ALERT_DETAIL} element={<FinancialAlertPage />} />
@@ -181,6 +184,14 @@ export function AppRoutes() {
           element={
             <ProtectedRoute requiredRole="admin">
               <FinancialSettingsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={ROUTES.SETTINGS_ORGANISATION}
+          element={
+            <ProtectedRoute requiredRole="admin">
+              <OrganisationPage />
             </ProtectedRoute>
           }
         />

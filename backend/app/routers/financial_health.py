@@ -15,7 +15,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from supabase import Client
 
-from app.core.auth import get_current_active_user, require_roles
+from app.core.auth import require_roles
+from app.core.permissions import require
 from app.core.supabase_client import get_supabase
 from app.models.financial_health import AlertDecision, HealthSetupUpdate, HoldLift
 from app.services import financial_alert_notifications as notify
@@ -34,7 +35,7 @@ def _http(exc: FinancialError) -> HTTPException:
 @router.get("/projects/{project_id}/financial-health")
 async def get_health(
     project_id: UUID,
-    user: dict = Depends(get_current_active_user),
+    user: dict = Depends(require("financial.view")),
     db: Client = Depends(get_supabase),
 ):
     """Contingency left %, work left %, spent breakdown, reserve, live alerts."""
@@ -112,7 +113,7 @@ async def lift_hold(
 async def list_alerts(
     project_id: UUID | None = None,
     alert_status: Literal["open", "proceed_approved", "on_hold", "resolved", "superseded"] | None = None,
-    user: dict = Depends(get_current_active_user),
+    user: dict = Depends(require("financial.view")),
     db: Client = Depends(get_supabase),
 ):
     """Guardrail alerts, newest first."""
@@ -124,7 +125,7 @@ async def list_alerts(
 @router.get("/financial-alerts/{alert_id}")
 async def get_alert(
     alert_id: UUID,
-    user: dict = Depends(get_current_active_user),
+    user: dict = Depends(require("financial.view")),
     db: Client = Depends(get_supabase),
 ):
     """The decision screen: the alert, the project's health and its decision."""

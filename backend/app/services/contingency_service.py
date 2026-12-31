@@ -22,7 +22,7 @@ from typing import Any
 
 from supabase import Client
 
-from app.core.auth import user_has_any_role
+from app.core.auth import effective_roles, user_has_any_role
 from app.services.financial_errors import FinancialError, call_rpc, first
 
 _ACTIVE_AWARD = ("pending_acceptance", "accepted")
@@ -91,7 +91,7 @@ def _pct(part: Decimal, whole: Decimal) -> str | None:
 
 def is_executive(user: dict) -> bool:
     """Top-up approval is executive-only: an admin role alone is not enough."""
-    held = set(user.get("roles") or []) | {user.get("role")}
+    held = effective_roles(user)
     return "executive" in held
 
 

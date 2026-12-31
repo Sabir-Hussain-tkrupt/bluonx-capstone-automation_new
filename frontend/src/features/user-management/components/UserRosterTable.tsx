@@ -1,12 +1,8 @@
 import { useMemo } from 'react';
 import { Table, StatusBadge, type Column } from '@/components/ui';
+import { RoleBadge } from '@/components/ui/RoleBadge';
 import type { UserAdminResponse } from '../types';
 import { UserRowActions } from './UserRowActions';
-
-const ROLE_LABELS: Record<UserAdminResponse['role'], string> = {
-  admin: 'Admin',
-  project_manager: 'Project Manager',
-};
 
 /** Financial roles shown as chips next to the base role. */
 const FINANCIAL_ROLE_LABELS: Record<string, string> = {
@@ -44,16 +40,21 @@ export function UserRosterTable({
         id: 'role',
         header: 'Role',
         accessor: (row) => {
-          const extra = (row.roles ?? []).filter((r) => r !== row.role && r in FINANCIAL_ROLE_LABELS);
-          if (!extra.length && row.is_employee !== false) return ROLE_LABELS[row.role];
+          // Phase 10: the roles held are user_roles; "Project Manager" may have
+          // been removed (e.g. only a field manager), so the base label is shown
+          // only for admins or when the person still holds it.
+          const held = row.roles?.length ? row.roles : [row.role];
+          const showBase = row.role === 'admin' || held.includes(row.role);
+          const extra = held.filter((r) => r !== row.role && r in FINANCIAL_ROLE_LABELS);
+          if (showBase && !extra.length && row.is_employee !== false) return <RoleBadge role={row.role} />;
           return (
             <div className="flex flex-wrap items-center gap-1.5">
-              <span>{ROLE_LABELS[row.role]}</span>
+              {showBase && <RoleBadge role={row.role} />}
               {extra.map((r) => (
-                <StatusBadge key={r} status={FINANCIAL_ROLE_LABELS[r]} variant="info" dot={false} size="sm" />
+                <RoleBadge key={r} role={r} label={FINANCIAL_ROLE_LABELS[r]} />
               ))}
               {row.is_employee === false && (
-                <StatusBadge status="External" variant="warning" dot={false} size="sm" />
+                <RoleBadge role="external" label="External" />
               )}
             </div>
           );

@@ -40,7 +40,9 @@ class TestRoleChecks:
 
 
 class TestLoadFinancialRoles:
-    def test_merges_user_roles_and_base_role(self):
+    def test_roles_come_from_user_roles(self):
+        # Phase 10: the roles held are the active user_roles rows (the base
+        # project_manager row may have been removed, e.g. field manager only).
         db = MemDB({
             "user_roles": [
                 {"user_id": "u1", "role": "executive", "revoked_at": None},
@@ -50,8 +52,13 @@ class TestLoadFinancialRoles:
             "users": [{"id": "u1", "is_employee": False}],
         })
         roles, emp = auth._load_financial_roles(db, {"id": "u1", "role": "project_manager"})
-        assert roles == ["executive", "project_manager"]
+        assert roles == ["executive"]
         assert emp is False
+
+    def test_no_rows_falls_back_to_base_role(self):
+        db = MemDB({"user_roles": [], "users": [{"id": "u1", "is_employee": True}]})
+        roles, _ = auth._load_financial_roles(db, {"id": "u1", "role": "project_manager"})
+        assert roles == ["project_manager"]
 
     def test_failure_falls_back_to_base_role(self):
         db = MemDB()
@@ -83,18 +90,25 @@ class TestApplyFinancialRoles:
             ],
         })
 
-    def test_grants_new_revokes_removed_keeps_base(self):
+    def test_grants_new_revokes_removed_including_project_manager(self):
         db = self._db()
         user_service._apply_financial_roles(db, "t1", ["executive"], False, actor_id=ADMIN_ID)
         rows = {r["role"]: r for r in db.tables["user_roles"]}
         assert rows["finance"]["revoked_at"] is not None           # revoked, not deleted
-        assert rows["project_manager"]["revoked_at"] is None        # base role untouched
+        assert rows["project_manager"]["revoked_at"] is not None    # Phase 10: can be removed
         assert rows["executive"]["granted_by"] == ADMIN_ID          # granted
         assert db.tables["users"][0]["is_employee"] is False
 
+    def test_empty_list_keeps_project_manager(self):
+        db = self._db()
+        user_service._apply_financial_roles(db, "t1", [], None, actor_id=ADMIN_ID)
+        rows = {r["role"]: r for r in db.tables["user_roles"]}
+        assert rows["project_manager"]["revoked_at"] is None        # never left with no role
+        assert rows["finance"]["revoked_at"] is not None
+
     def test_idempotent(self):
         db = self._db()
-        user_service._apply_financial_roles(db, "t1", ["finance"], None, actor_id=ADMIN_ID)
+        user_service._apply_financial_roles(db, "t1", ["project_manager", "finance"], None, actor_id=ADMIN_ID)
         assert len(db.tables["user_roles"]) == 2
         assert all(r["revoked_at"] is None for r in db.tables["user_roles"])
 
@@ -126,9 +140,38 @@ class TestRolesEndpoint:
         })
         monkeypatch.setattr(user_service, "_confirmed_at_by_id", lambda _db: {uid: "2026-01-02"})
         tc = fin_client(db, identity(ADMIN_ID, "admin"))
-        resp = tc.put(f"/api/v1/users/{uid}/roles", json={"roles": ["executive"], "is_employee": False})
+        resp = tc.put(f"/api/v1/users/{uid}/roles",
+                      json={"roles": ["project_manager", "executive"], "is_employee": False})
         assert resp.status_code == 200, resp.text
         body = resp.json()
         assert body["roles"] == ["executive", "project_manager"]
         assert body["is_employee"] is False
         assert body["status"] == "active"
+
+
+class TestFieldManagerOnly:
+    def test_roles_endpoint_can_remove_project_manager(self, fin_client, monkeypatch):
+        uid = "00000000-0000-0000-0000-0000000000ab"
+        db = MemDB({
+            "users": [{"id": uid, "email": "f@x.test", "full_name": "F", "role": "project_manager",
+                       "is_active": True, "invited_by": None, "deleted_at": None, "is_employee": False,
+                       "created_at": "2026-01-01T00:00:00+00:00", "updated_at": "2026-01-01T00:00:00+00:00"}],
+            "user_roles": [{"id": "b", "user_id": uid, "role": "project_manager", "revoked_at": None}],
+        })
+        monkeypatch.setattr(user_service, "_confirmed_at_by_id", lambda _db: {uid: "2026-01-02"})
+        tc = fin_client(db, identity(ADMIN_ID, "admin"))
+        resp = tc.put(f"/api/v1/users/{uid}/roles", json={"roles": ["field_manager"], "is_employee": False})
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["roles"] == ["field_manager"]
+
+    def test_at_least_one_role(self, fin_client, monkeypatch):
+        uid = "00000000-0000-0000-0000-0000000000ac"
+        db = MemDB({
+            "users": [{"id": uid, "email": "g@x.test", "full_name": "G", "role": "project_manager",
+                       "is_active": True, "invited_by": None, "deleted_at": None, "is_employee": True,
+                       "created_at": "2026-01-01T00:00:00+00:00", "updated_at": "2026-01-01T00:00:00+00:00"}],
+            "user_roles": [{"id": "b", "user_id": uid, "role": "project_manager", "revoked_at": None}],
+        })
+        tc = fin_client(db, identity(ADMIN_ID, "admin"))
+        resp = tc.put(f"/api/v1/users/{uid}/roles", json={"roles": []})
+        assert resp.status_code == 422

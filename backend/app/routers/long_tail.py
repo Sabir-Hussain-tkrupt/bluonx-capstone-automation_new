@@ -16,7 +16,8 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from supabase import Client
 
-from app.core.auth import get_current_active_user, require_roles
+from app.core.auth import require_roles
+from app.core.permissions import require
 from app.core.file_validation import read_upload, sanitize_filename, validate_upload
 from app.core.supabase_client import get_supabase
 from app.models.long_tail import (
@@ -50,7 +51,7 @@ async def _changed(db: Client, project_id, email_service: EmailService) -> None:
 
 
 @router.get("/projects/{project_id}/long-tail")
-async def get_long_tail(project_id: UUID, user: dict = Depends(get_current_active_user), db: Client = Depends(get_supabase)):
+async def get_long_tail(project_id: UUID, user: dict = Depends(require("financial.view")), db: Client = Depends(get_supabase)):
     """Open escrows with their two costs, upcoming taxes, reserve vs contingency."""
     try:
         return await run_in_threadpool(svc.overview, db, str(project_id), user)
@@ -62,7 +63,7 @@ async def get_long_tail(project_id: UUID, user: dict = Depends(get_current_activ
 
 
 @router.get("/jurisdictions")
-async def list_jurisdictions(user: dict = Depends(get_current_active_user), db: Client = Depends(get_supabase)):
+async def list_jurisdictions(user: dict = Depends(require("financial.view")), db: Client = Depends(get_supabase)):
     return await run_in_threadpool(svc.list_jurisdictions, db)
 
 
@@ -106,7 +107,7 @@ async def create_escrow(
 
 
 @router.get("/escrows/{escrow_id}")
-async def get_escrow(escrow_id: UUID, user: dict = Depends(get_current_active_user), db: Client = Depends(get_supabase)):
+async def get_escrow(escrow_id: UUID, user: dict = Depends(require("financial.view")), db: Client = Depends(get_supabase)):
     try:
         return await run_in_threadpool(svc.escrow_detail, db, str(escrow_id), user)
     except FinancialError as exc:
@@ -131,10 +132,10 @@ async def update_escrow(
 
 @router.post("/escrows/{escrow_id}/transition")
 async def escrow_transition(
-    escrow_id: UUID, payload: EscrowTransition, user: dict = Depends(get_current_active_user),
+    escrow_id: UUID, payload: EscrowTransition, user: dict = Depends(require("escrow.record_works")),
     db: Client = Depends(get_supabase), email_service: EmailService = Depends(get_email_service),
 ):
-    """posted → works built → inspection → corrections → signed off → released."""
+    """posted → works built → inspection → corrections → signed off → released (cash) / completed (bond)."""
     try:
         row = await run_in_threadpool(lambda: svc.transition(
             db, escrow_id=str(escrow_id), to=payload.to, on=payload.on, note=payload.note,
@@ -147,7 +148,7 @@ async def escrow_transition(
 
 @router.post("/escrows/{escrow_id}/defects", status_code=201)
 async def add_defect(
-    escrow_id: UUID, payload: DefectSave, user: dict = Depends(get_current_active_user),
+    escrow_id: UUID, payload: DefectSave, user: dict = Depends(require("escrow.record_works")),
     db: Client = Depends(get_supabase), email_service: EmailService = Depends(get_email_service),
 ):
     try:
@@ -161,7 +162,7 @@ async def add_defect(
 
 @router.put("/escrows/{escrow_id}/defects/{defect_id}")
 async def update_defect(
-    escrow_id: UUID, defect_id: UUID, payload: DefectSave, user: dict = Depends(get_current_active_user),
+    escrow_id: UUID, defect_id: UUID, payload: DefectSave, user: dict = Depends(require("escrow.record_works")),
     db: Client = Depends(get_supabase), email_service: EmailService = Depends(get_email_service),
 ):
     try:
@@ -207,7 +208,7 @@ async def upload_escrow_document(
 
 
 @router.get("/escrows/{escrow_id}/document")
-async def escrow_document(escrow_id: UUID, user: dict = Depends(get_current_active_user), db: Client = Depends(get_supabase)):
+async def escrow_document(escrow_id: UUID, user: dict = Depends(require("financial.view")), db: Client = Depends(get_supabase)):
     try:
         return {"url": await run_in_threadpool(svc.document_url, db, str(escrow_id))}
     except FinancialError as exc:

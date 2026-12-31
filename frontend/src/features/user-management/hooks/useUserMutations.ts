@@ -44,6 +44,9 @@ export function useSetUserRoles() {
     mutationFn: ({ id, body }: { id: string; body: UserRolesUpdateRequest }) => setUserRoles(id, body),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.users.all });
+      // Phase 10: the Organisation screen and the permission matrix read roles too.
+      queryClient.invalidateQueries({ queryKey: queryKeys.payments.approvers() });
+      queryClient.invalidateQueries({ queryKey: ['permissions'] });
     },
   });
 }

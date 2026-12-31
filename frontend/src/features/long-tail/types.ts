@@ -8,6 +8,7 @@ export type EscrowStatus =
   | 'corrections'
   | 'signed_off'
   | 'released'
+  | 'completed'
   | 'cancelled';
 
 export interface Escrow {

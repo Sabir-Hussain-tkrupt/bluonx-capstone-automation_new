@@ -5,7 +5,8 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from supabase import Client
 
-from app.core.auth import get_current_active_user, require_admin
+from app.core.auth import effective_roles, get_current_active_user, require_admin
+from app.core.permissions import MATRIX, matrix_for
 from app.core.rate_limit import validate_token_rate_limit
 from app.core.supabase_client import get_supabase
 from app.models.common import MessageResponse
@@ -19,6 +20,21 @@ from app.models.users import (
 from app.services import user_service
 
 router = APIRouter()
+
+
+@router.get("/users/me/permissions")
+async def get_my_permissions(user: dict = Depends(get_current_active_user)) -> dict:
+    """Phase 10 · Task 10.1: what the caller may do in the financial module.
+
+    The frontend shows or hides buttons and menus from this; the backend
+    re-checks every action (app/core/permissions.py).
+    """
+    return {
+        "roles": sorted(effective_roles(user)),
+        "is_employee": user.get("is_employee") is not False,
+        "can": matrix_for(user),
+        "labels": {k: v.label for k, v in MATRIX.items()},
+    }
 
 
 @router.get("/users/me", response_model=UserResponse)

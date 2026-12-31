@@ -183,13 +183,16 @@ FINANCIAL_ROLES = ("admin", "project_manager", "field_manager", "executive", "fi
 
 
 def _load_financial_roles(db: Client, profile: dict) -> tuple[list[str], bool]:
-    """Active roles from user_roles (+ the base users.role) and the is_employee flag.
+    """Active roles from user_roles and the is_employee flag.
 
-    Defensive by design: if the financial schema is missing or the read fails,
-    the caller still gets its base role and is treated as an employee, so no
-    existing endpoint can break because of this lookup.
+    The roles a person holds are their active user_roles rows (Phase 10: an
+    admin can remove "project manager" so someone is, say, only a field
+    manager). The legacy users.role is used only when no row can be read:
+    if the financial schema is missing or the read fails, the caller still
+    gets its base role and is treated as an employee, so no existing endpoint
+    can break because of this lookup.
     """
-    roles = {profile["role"]}
+    roles: set[str] = set()
     is_employee = True
     try:
         resp = (
@@ -211,7 +214,22 @@ def _load_financial_roles(db: Client, profile: dict) -> tuple[list[str], bool]:
             is_employee = False
     except Exception:  # noqa: BLE001 - advisory lookup, never fatal
         logger.warning("Could not load financial roles for user %s", profile.get("id"))
+        roles = set()
+    if not roles:
+        roles = {profile["role"]}
     return sorted(roles), is_employee
+
+
+def effective_roles(user: dict) -> set[str]:
+    """The roles a user holds: `roles` (user_roles) when present, else the legacy base role.
+
+    Works with both the full dependency output (has `roles`) and the slimmer
+    dicts some tests inject (only `role`).
+    """
+    held = {r for r in (user.get("roles") or []) if r}
+    if not held and user.get("role"):
+        held = {user["role"]}
+    return held
 
 
 def user_has_any_role(user: dict, *roles: str) -> bool:
@@ -220,7 +238,7 @@ def user_has_any_role(user: dict, *roles: str) -> bool:
     Works with both the full dependency output (has `roles`) and the slimmer
     dicts some tests inject (only `role`).
     """
-    held = set(user.get("roles") or []) | {user.get("role")}
+    held = effective_roles(user)
     return "admin" in held or bool(held & set(roles))
 
 

@@ -17,7 +17,8 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from supabase import Client
 
-from app.core.auth import get_current_active_user, require_admin, require_roles
+from app.core.auth import require_admin, require_roles
+from app.core.permissions import require
 from app.core.supabase_client import get_supabase
 from app.models.budgets import (
     BudgetCreate,
@@ -240,7 +241,7 @@ async def update_closing(
 @router.get("/projects/{project_id}/land-dates")
 async def list_land_dates(
     project_id: UUID,
-    user: dict = Depends(get_current_active_user),
+    user: dict = Depends(require("financial.view")),
     db: Client = Depends(get_supabase),
 ):
     """Due diligence end, earnest money non-refundable, extension deadlines, closings."""
@@ -298,7 +299,7 @@ async def delete_land_date(
 async def export_budget(
     project_id: UUID,
     format: str = Query("xlsx", pattern="^(xlsx|csv)$"),
-    user: dict = Depends(get_current_active_user),
+    user: dict = Depends(require("financial.view")),
     db: Client = Depends(get_supabase),
 ):
     """Download the budget as Excel or CSV (any active user)."""
