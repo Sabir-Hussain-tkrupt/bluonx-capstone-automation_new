@@ -49,6 +49,8 @@ export const ROUTES = {
   SETTINGS_CALENDAR: '/settings/calendar',
   SETTINGS_CONTRACT_SIGNERS: '/settings/contract-signers',
   SETTINGS_FINANCIAL: '/settings/financial',
+  SETTINGS_ORGANISATION: '/settings/organisation',
+  FINANCIAL_AUDIT: '/financial-audit',
 
   // Error pages
   UNAUTHORIZED: '/unauthorized',

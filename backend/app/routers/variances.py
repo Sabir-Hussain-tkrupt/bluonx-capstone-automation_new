@@ -17,7 +17,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.concurrency import run_in_threadpool
 from supabase import Client
 
-from app.core.auth import get_current_active_user, require_roles
+from app.core.auth import require_roles
+from app.core.permissions import require
 from app.core.supabase_client import get_supabase
 from app.models.variances import VarianceCreate, VarianceNote, VarianceReject, VarianceUpdate
 from app.services import financial_health_service, payment_notifications, variance_notifications, variance_service
@@ -37,7 +38,7 @@ async def list_variances(
     line_id: UUID | None = None,
     trade_id: UUID | None = None,
     variance_status: Literal["pending_approval", "approved", "rejected", "cancelled"] | None = None,
-    user: dict = Depends(get_current_active_user),
+    user: dict = Depends(require("financial.view")),
     db: Client = Depends(get_supabase),
 ):
     """Variances, filtered by project, parent line, trade and status."""
@@ -55,7 +56,7 @@ async def list_variances(
 @router.get("/variances/{variance_id}")
 async def get_variance(
     variance_id: UUID,
-    user: dict = Depends(get_current_active_user),
+    user: dict = Depends(require("financial.view")),
     db: Client = Depends(get_supabase),
 ):
     """One variance with its history of estimates, edits and approvals."""
@@ -89,7 +90,7 @@ async def create_variance(
 async def update_variance(
     variance_id: UUID,
     payload: VarianceUpdate,
-    user: dict = Depends(get_current_active_user),
+    user: dict = Depends(require("variance.create")),
     db: Client = Depends(get_supabase),
     email_service: EmailService = Depends(get_email_service),
 ):
@@ -109,7 +110,7 @@ async def update_variance(
 async def cancel_variance(
     variance_id: UUID,
     payload: VarianceNote,
-    user: dict = Depends(get_current_active_user),
+    user: dict = Depends(require("variance.create")),
     db: Client = Depends(get_supabase),
 ):
     """Cancel before approval; the whole amount returns to contingency."""
@@ -127,7 +128,7 @@ async def cancel_variance(
 async def approve_variance(
     variance_id: UUID,
     payload: VarianceNote,
-    user: dict = Depends(get_current_active_user),
+    user: dict = Depends(require("variance.approve")),
     db: Client = Depends(get_supabase),
     email_service: EmailService = Depends(get_email_service),
 ):
@@ -154,7 +155,7 @@ async def approve_variance(
 async def reject_variance(
     variance_id: UUID,
     payload: VarianceReject,
-    user: dict = Depends(get_current_active_user),
+    user: dict = Depends(require("variance.approve")),
     db: Client = Depends(get_supabase),
     email_service: EmailService = Depends(get_email_service),
 ):

@@ -138,6 +138,8 @@ export const CRUMB_CONFIG: Record<string, CrumbConfig> = {
   [ROUTES.SETTINGS_CALENDAR]: { parent: ROUTES.SETTINGS, label: 'Holiday Calendar' },
   [ROUTES.SETTINGS_CONTRACT_SIGNERS]: { parent: ROUTES.SETTINGS, label: 'Contract Signers' },
   [ROUTES.SETTINGS_FINANCIAL]: { parent: ROUTES.SETTINGS, label: 'Financial Settings' },
+  [ROUTES.SETTINGS_ORGANISATION]: { parent: ROUTES.SETTINGS, label: 'Organisation' },
+  [ROUTES.FINANCIAL_AUDIT]: { parent: ROUTES.DASHBOARD, label: 'Audit Trail' },
 };
 
 /**

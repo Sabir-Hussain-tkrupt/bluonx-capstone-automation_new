@@ -62,8 +62,29 @@ describe('InviteUserModal', () => {
         email: 'fm@bluonx.dev',
         full_name: 'Field Person',
         role: 'project_manager',
-        roles: ['field_manager', 'finance'],
+        roles: ['project_manager', 'field_manager', 'finance'],
         is_employee: false,
+      });
+    });
+  });
+
+  it('can invite someone who is only a field manager (Project Manager unticked)', async () => {
+    mockPost.mockResolvedValueOnce({ data: { id: 'u-10', email: 'only@bluonx.dev' } });
+    const user = userEvent.setup();
+    renderWithRouter(<InviteUserModal isOpen onClose={vi.fn()} />);
+
+    await user.type(screen.getByLabelText(/full name/i), 'Only Field');
+    await user.type(screen.getByLabelText(/email/i), 'only@bluonx.dev');
+    await user.click(screen.getByLabelText(/^project manager/i));
+    await user.click(screen.getByLabelText(/^field manager/i));
+    await user.click(screen.getByRole('button', { name: /send invite/i }));
+
+    await waitFor(() => {
+      expect(mockPost).toHaveBeenCalledWith('/users/invite', {
+        email: 'only@bluonx.dev',
+        full_name: 'Only Field',
+        role: 'project_manager',
+        roles: ['field_manager'],
       });
     });
   });

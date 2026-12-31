@@ -33,14 +33,24 @@ def is_open(e: dict) -> bool:
 EVENT_LABELS = {
     "created": "Escrow set up", "updated": "Details changed", "posted": "Posted", "works_built": "Works built",
     "inspection": "Inspection walk", "corrections": "Corrections", "signed_off": "Government sign-off",
-    "released": "Released", "cancelled": "Cancelled", "bond_renewed": "Bond renewed",
+    "released": "Released", "completed": "Completed", "cancelled": "Cancelled", "bond_renewed": "Bond renewed",
     "defect_open": "Defect recorded", "defect_repaired": "Defect repaired", "defect_waived": "Defect waived",
 }
 NEXT_STEP = {
     "planned": ["posted", "cancelled"], "posted": ["works_built", "cancelled"], "works_built": ["inspection"],
     "inspection": ["corrections", "signed_off"], "corrections": ["inspection", "signed_off"],
-    "signed_off": ["released"], "released": [], "cancelled": [],
+    "signed_off": ["released"], "released": [], "completed": [], "cancelled": [],
 }
+
+
+def next_steps(e: dict) -> list[str]:
+    """Cash: sign-off -> released. Bond: sign-off -> completed (no cash comes back). HOA: done at sign-off."""
+    if e.get("status") == "signed_off":
+        if e.get("beneficiary") == "hoa":
+            return []
+        if e.get("security_form") == "bond":
+            return ["completed"]
+    return NEXT_STEP.get(e.get("status"), [])
 
 
 def _d(v: Any) -> Decimal:
@@ -101,10 +111,12 @@ def escrow_detail(db: Client, escrow_id: str, user: dict) -> dict:
     names = {str(u["id"]): u.get("full_name") or u.get("email") for u in users}
     hoa = e.get("beneficiary") == "hoa"
     labels = EVENT_LABELS if not hoa else {**EVENT_LABELS, "signed_off": "HOA sign-off (complete)"}
+    if e.get("security_form") == "bond":
+        # A bond returns no cash: an old "released" row reads as completed.
+        labels = {**labels, "released": "Completed"}
     return {
         **e,
-        # An HOA ends at sign-off: its cash is all spent, so there is no release.
-        "next_steps": [] if hoa and e["status"] == "signed_off" else NEXT_STEP.get(e["status"], []),
+        "next_steps": next_steps(e),
         "defects": defects,
         "history": [{**x, "label": labels.get(x["event_type"], x["event_type"]),
                      "actor_name": names.get(str(x.get("actor_user_id")))} for x in events],
@@ -179,7 +191,7 @@ def document_url(db: Client, escrow_id: str) -> str:
     e = get_escrow(db, escrow_id)
     if not e.get("document_path"):
         raise FinancialError(404, "No bond document uploaded yet.")
-    return get_signed_url(db, FINANCE_BUCKET, e["document_path"])
+    return get_signed_url(db, FINANCE_BUCKET, e["document_path"], expires_in=600)  # 10.4: short-lived
 
 
 # ── Property taxes ──────────────────────────────────────────────────────────

@@ -205,4 +205,4 @@ def cancel_invoice(db: Client, *, invoice_id: str, user: dict) -> dict:
 
 def signed_url(db: Client, *, invoice_id: str, user: dict) -> str:
     invoice = get_invoice(db, invoice_id, user)
-    return get_signed_url(db, FINANCE_BUCKET, invoice["file_path"])
+    return get_signed_url(db, FINANCE_BUCKET, invoice["file_path"], expires_in=600)  # 10.4: short-lived

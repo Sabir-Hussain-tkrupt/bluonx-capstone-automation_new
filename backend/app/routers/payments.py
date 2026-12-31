@@ -19,7 +19,8 @@ from fastapi.responses import Response
 from postgrest.exceptions import APIError
 from supabase import Client
 
-from app.core.auth import get_current_active_user, require_admin, require_roles
+from app.core.auth import require_admin, require_roles
+from app.core.permissions import require
 from app.core.storage import get_signed_url
 from app.core.supabase_client import get_supabase
 from app.models.payments import (
@@ -57,7 +58,7 @@ async def _after(db: Client, email_service: EmailService, pa: dict, user: dict) 
 async def list_payment_approvals(
     scope: Literal["queue", "pending", "rejected", "sent", "all"] = "queue",
     project_id: UUID | None = None,
-    user: dict = Depends(get_current_active_user),
+    user: dict = Depends(require("financial.view")),
     db: Client = Depends(get_supabase),
 ):
     """queue = what you can approve now; pending / rejected / sent = everyone's."""
@@ -69,7 +70,7 @@ async def list_payment_approvals(
 @router.get("/payment-approvals/{payment_id}")
 async def get_payment_approval(
     payment_id: UUID,
-    user: dict = Depends(get_current_active_user),
+    user: dict = Depends(require("financial.view")),
     db: Client = Depends(get_supabase),
 ):
     try:
@@ -81,7 +82,7 @@ async def get_payment_approval(
 @router.get("/budget-lines/{line_id}/payments")
 async def line_payments(
     line_id: UUID,
-    user: dict = Depends(get_current_active_user),
+    user: dict = Depends(require("financial.view")),
     db: Client = Depends(get_supabase),
 ):
     """What can be paid on the line: remaining, retainage held, history."""
@@ -95,7 +96,7 @@ async def line_payments(
 async def request_payment(
     line_id: UUID,
     payload: PaymentRequest,
-    user: dict = Depends(get_current_active_user),
+    user: dict = Depends(require("payment.request")),
     db: Client = Depends(get_supabase),
     email_service: EmailService = Depends(get_email_service),
 ):
@@ -117,7 +118,7 @@ async def request_payment(
 async def request_land_disbursement(
     line_id: UUID,
     payload: LandDisbursementRequest,
-    user: dict = Depends(get_current_active_user),
+    user: dict = Depends(require("payment.request")),
     db: Client = Depends(get_supabase),
     email_service: EmailService = Depends(get_email_service),
 ):
@@ -139,7 +140,7 @@ async def request_land_disbursement(
 async def approve_payment(
     payment_id: UUID,
     payload: PaymentApprove,
-    user: dict = Depends(get_current_active_user),
+    user: dict = Depends(require("payment.authorise")),
     db: Client = Depends(get_supabase),
     email_service: EmailService = Depends(get_email_service),
 ):
@@ -158,7 +159,7 @@ async def approve_payment(
 async def reject_payment(
     payment_id: UUID,
     payload: PaymentReject,
-    user: dict = Depends(get_current_active_user),
+    user: dict = Depends(require("payment.authorise")),
     db: Client = Depends(get_supabase),
     email_service: EmailService = Depends(get_email_service),
 ):
@@ -175,7 +176,7 @@ async def reject_payment(
 async def resubmit_payment(
     payment_id: UUID,
     payload: PaymentNote,
-    user: dict = Depends(get_current_active_user),
+    user: dict = Depends(require("payment.request")),
     db: Client = Depends(get_supabase),
 ):
     try:
@@ -188,7 +189,7 @@ async def resubmit_payment(
 async def cancel_payment(
     payment_id: UUID,
     payload: PaymentNote,
-    user: dict = Depends(get_current_active_user),
+    user: dict = Depends(require("payment.request")),
     db: Client = Depends(get_supabase),
 ):
     try:
@@ -276,7 +277,7 @@ async def resend_handoff(
 @router.get("/finance-handoffs/{handoff_id}/document")
 async def handoff_document(
     handoff_id: UUID,
-    user: dict = Depends(get_current_active_user),
+    user: dict = Depends(require("payment.handoff")),
     db: Client = Depends(get_supabase),
 ):
     """Signed link to the PO PDF."""
@@ -285,7 +286,7 @@ async def handoff_document(
     path = ((resp.data if resp else None) or {}).get("document_path")
     if not path:
         raise HTTPException(status_code=404, detail="The PO document is not ready yet.")
-    return {"url": await run_in_threadpool(get_signed_url, db, payment_notifications.FINANCE_BUCKET, path)}
+    return {"url": await run_in_threadpool(get_signed_url, db, payment_notifications.FINANCE_BUCKET, path, 600)}
 
 
 # ── Approver settings per user ──────────────────────────────────────────────

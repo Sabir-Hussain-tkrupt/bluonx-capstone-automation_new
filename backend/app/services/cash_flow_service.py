@@ -23,7 +23,7 @@ from openpyxl.styles import Font
 from postgrest.exceptions import APIError
 from supabase import Client
 
-from app.core.auth import user_has_any_role
+from app.core.auth import effective_roles, user_has_any_role
 from app.services import cash_schedule as engine
 from app.services.financial_errors import FinancialError, call_rpc, first, money, to_financial_error
 
@@ -43,7 +43,7 @@ def _d(v: Any) -> Decimal:
 
 
 def can_close_months(user: dict) -> bool:
-    held = set(user.get("roles") or []) | {user.get("role")}
+    held = effective_roles(user)
     return bool(held & {"finance", "executive"})
 
 

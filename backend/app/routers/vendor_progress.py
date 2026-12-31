@@ -28,7 +28,8 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from supabase import Client
 
-from app.core.auth import get_current_active_user, require_roles, user_has_any_role
+from app.core.auth import require_roles, user_has_any_role
+from app.core.permissions import require
 from app.core.file_validation import read_upload, sanitize_filename, validate_upload
 from app.core.rate_limit import validate_token_rate_limit
 from app.core.supabase_client import get_supabase
@@ -141,7 +142,7 @@ async def _after_submit(db: Client, email: EmailService, report: dict) -> None:
 
 
 @router.get("/tasks/{task_id}/contract-progress")
-async def task_progress(task_id: UUID, user: dict = Depends(get_current_active_user),
+async def task_progress(task_id: UUID, user: dict = Depends(require("financial.view")),
                         db: Client = Depends(get_supabase)):
     def load() -> dict:
         contract = svc.task_contract(db, str(task_id))
@@ -154,7 +155,7 @@ async def task_progress(task_id: UUID, user: dict = Depends(get_current_active_u
 
 
 @router.get("/projects/{project_id}/contract-progress")
-async def project_progress(project_id: UUID, user: dict = Depends(get_current_active_user),
+async def project_progress(project_id: UUID, user: dict = Depends(require("financial.view")),
                            db: Client = Depends(get_supabase)):
     return await run_in_threadpool(svc.project_contracts, db, str(project_id))
 
@@ -163,14 +164,14 @@ async def project_progress(project_id: UUID, user: dict = Depends(get_current_ac
 async def list_progress(
     status_: Literal["submitted", "agreed", "adjusted", "rejected", "superseded"] | None = None,
     project_id: UUID | None = None,
-    user: dict = Depends(get_current_active_user), db: Client = Depends(get_supabase),
+    user: dict = Depends(require("financial.view")), db: Client = Depends(get_supabase),
 ):
     return await run_in_threadpool(lambda: svc.list_reports(
         db, status=status_, project_id=str(project_id) if project_id else None))
 
 
 @router.get("/vendor-progress/{report_id}")
-async def get_progress(report_id: UUID, user: dict = Depends(get_current_active_user),
+async def get_progress(report_id: UUID, user: dict = Depends(require("financial.view")),
                        db: Client = Depends(get_supabase)):
     try:
         report = await run_in_threadpool(svc.get_report, db, str(report_id))

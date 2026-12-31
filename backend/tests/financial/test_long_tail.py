@@ -124,3 +124,12 @@ def test_hoa_is_complete_at_sign_off():
     assert is_open({"beneficiary": "hoa", "status": "signed_off"}) is False
     assert is_open({"beneficiary": "hoa", "status": "posted"}) is True
     assert is_open({"beneficiary": "city", "status": "released"}) is False
+
+
+def test_bond_is_completed_not_released():
+    from app.services.long_tail_service import is_open, next_steps
+
+    assert next_steps({"status": "signed_off", "beneficiary": "city", "security_form": "bond"}) == ["completed"]
+    assert next_steps({"status": "signed_off", "beneficiary": "city", "security_form": "cash"}) == ["released"]
+    assert next_steps({"status": "signed_off", "beneficiary": "hoa", "security_form": "cash"}) == []
+    assert is_open({"beneficiary": "city", "status": "completed"}) is False

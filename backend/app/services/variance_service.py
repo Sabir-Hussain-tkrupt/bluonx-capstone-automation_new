@@ -13,7 +13,7 @@ from typing import Any
 
 from supabase import Client
 
-from app.core.auth import user_has_any_role
+from app.core.auth import effective_roles, user_has_any_role
 from app.services.budget_service import _ensure_editable, get_line, get_project
 from app.services.financial_errors import FinancialError, call_rpc, first, money
 
@@ -51,7 +51,7 @@ def permissions(row: dict, user: dict) -> dict[str, Any]:
 
     stage = "pending" if row["payment_status"] in ("not_requested", "pending") else row["payment_status"]
     actor = rules.Approver(
-        id=uid, roles=frozenset(set(user.get("roles") or []) | {user.get("role")}) - {None},
+        id=uid, roles=frozenset(effective_roles(user)),
         is_employee=user.get("is_employee", True) is not False,
     )
     decision = rules.decide(

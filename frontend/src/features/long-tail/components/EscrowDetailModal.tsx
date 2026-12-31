@@ -90,7 +90,12 @@ function Body({ e, readOnly, onEdit }: { e: EscrowDetail; readOnly: boolean; onE
         <Item label="Posted" value={formatDateOnly(e.posted_date)} />
         <Item label="Inspection walk" value={formatDateOnly(e.inspection_date)} />
         <Item label={hoa ? 'HOA sign-off' : 'Government sign-off'} value={e.signoff_date ? `${formatDateOnly(e.signoff_date)} · ${e.signoff_by ?? ''}` : '—'} />
-        {!hoa && <Item label={e.released_date ? 'Released' : 'Expected release'} value={formatDateOnly(e.released_date ?? e.expected_release_date)} />}
+        {!hoa && e.security_form === 'cash' && (
+          <Item label={e.released_date ? 'Released' : 'Expected release'} value={formatDateOnly(e.released_date ?? e.expected_release_date)} />
+        )}
+        {e.security_form === 'bond' && (
+          <Item label={e.released_date ? 'Completed' : 'Expected completion'} value={formatDateOnly(e.released_date ?? e.expected_release_date)} />
+        )}
       </dl>
       {e.inspection_notes && <p className="text-sm text-secondary-700">Inspection: {e.inspection_notes}</p>}
 

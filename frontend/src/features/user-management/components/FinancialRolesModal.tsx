@@ -47,11 +47,15 @@ function FinancialRolesForm({ user, onClose }: { user: UserAdminResponse; onClos
 
   const save = () => {
     setSubmitError(null);
+    if (user.role !== 'admin' && selected.length === 0) {
+      setSubmitError('Give the person at least one role.');
+      return;
+    }
     setRoles.mutate(
       { id: user.id, body: { roles: selected, is_employee: !external } },
       {
         onSuccess: () => {
-          toast({ variant: 'success', title: 'Roles updated', message: `${user.full_name}'s financial roles were saved.` });
+          toast({ variant: 'success', title: 'Roles updated', message: `${user.full_name}'s roles were saved.` });
           onClose();
         },
         onError: (error) => setSubmitError(errorMessage(error, 'Could not update the roles. Please try again.')),
@@ -63,7 +67,7 @@ function FinancialRolesForm({ user, onClose }: { user: UserAdminResponse; onClos
     <Modal
       isOpen
       onClose={close}
-      title="Financial roles"
+      title="Roles"
       size="md"
       footer={
         <>
@@ -84,7 +88,7 @@ function FinancialRolesForm({ user, onClose }: { user: UserAdminResponse; onClos
         )}
         <p className="text-sm text-secondary-600">
           Roles for <strong className="text-secondary-900">{user.full_name}</strong>. A person can hold more
-          than one.
+          than one. Untick Project Manager for someone who is, say, only a field manager.
         </p>
         <div>
           {FINANCIAL_ROLES.map((r) => (

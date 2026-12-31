@@ -127,23 +127,23 @@ export function EscrowFormModal({ projectId, escrow, hoa = false, onClose }: Pro
             value={f.form}
             onChange={(v) => setF((s) => ({ ...s, form: v as 'cash' | 'bond' }))}
             options={[
-              { value: 'bond', label: 'Bond (insurance policy)', description: 'Equal to the value of the works' },
+              { value: 'bond', label: 'Bond (insurance policy)', description: 'No cash put up: you pay the premium, and nothing comes back' },
               { value: 'cash', label: 'Cash', description: 'Goes out when posted; the protection less the spent amount comes back on release' },
             ]}
           />
         </div>}
-        <FormField label={isHoa ? 'Cash posted with the HOA ($)' : 'Value of the works (protection) ($)'} htmlFor="es-sec" required
+        <FormField label={isHoa ? 'Cash posted with the HOA ($)' : form === 'cash' ? 'Value of the works (protection) ($)' : 'Value of the works ($)'} htmlFor="es-sec" required
           hint={isHoa ? 'Goes out when posted and is all spent: none of it comes back.' : undefined}>
           <TextInput id="es-sec" inputMode="decimal" value={f.secured} onChange={set('secured')} />
         </FormField>
         {!isHoa && (
           <FormField
-            label="Spent (% of the protection)"
+            label={form === 'cash' ? 'Spent (% of the protection)' : 'Spent (% of the works)'}
             htmlFor="es-spent"
             hint={spentValid && secured
               ? form === 'cash'
                 ? `${formatCents(spentCents)} spent. ${formatCents(backCents)} comes back on release.`
-                : `${formatCents(spentCents)} spent (our own money).`
+                : `${formatCents(spentCents)} spent. A bond puts up no cash, so nothing comes back.`
               : 'Default 10 %. Counted as spent; it never comes back.'}
           >
             <TextInput id="es-spent" inputMode="decimal" value={f.spent} onChange={set('spent')} />
@@ -163,7 +163,7 @@ export function EscrowFormModal({ projectId, escrow, hoa = false, onClose }: Pro
             </FormField>
             <FormField label="Premium paid" htmlFor="es-freq">
               <Select id="es-freq" value={f.frequency} onChange={set('frequency')}
-                options={[{ value: 'yearly', label: 'Every year until released' }, { value: 'one_time', label: 'Once' }]} />
+                options={[{ value: 'yearly', label: 'Every year until completed' }, { value: 'one_time', label: 'Once' }]} />
             </FormField>
             <FormField label="Bond number" htmlFor="es-bn">
               <TextInput id="es-bn" value={f.bond_number} onChange={set('bond_number')} />
@@ -174,7 +174,7 @@ export function EscrowFormModal({ projectId, escrow, hoa = false, onClose }: Pro
           </>
         )}
         {!isHoa && (
-          <FormField label="Expected release" htmlFor="es-rel" hint="Often a year or more after the project starts.">
+          <FormField label={form === 'bond' ? 'Expected completion' : 'Expected release'} htmlFor="es-rel" hint="Often a year or more after the project starts.">
             <TextInput id="es-rel" type="date" value={f.release} onChange={set('release')} />
           </FormField>
         )}

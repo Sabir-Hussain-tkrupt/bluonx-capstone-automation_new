@@ -14,6 +14,7 @@ from typing import Any
 from postgrest.exceptions import APIError
 from supabase import Client
 
+from app.core.auth import effective_roles
 from app.services import payment_rules as rules
 from app.services.budget_service import _ensure_editable, get_line, get_project
 from app.services.contingency_service import get_settings
@@ -58,7 +59,7 @@ def policy(db: Client) -> rules.Policy:
 def approver(db: Client, user: dict) -> rules.Approver:
     resp = db.table("users").select("approval_limit, is_employee").eq("id", str(user["user_id"])).maybe_single().execute()
     row = (resp.data if resp else None) or {}
-    roles = set(user.get("roles") or []) | {user.get("role")}
+    roles = effective_roles(user)
     limit = row.get("approval_limit")
     return rules.Approver(
         id=str(user["user_id"]), roles=frozenset(r for r in roles if r),
@@ -361,7 +362,7 @@ def approver_settings(db: Client) -> list[dict]:
         uid = str(u["id"])
         out.append({
             "id": uid, "name": u.get("full_name") or u.get("email"), "is_active": u.get("is_active"),
-            "roles": sorted(held.get(uid, set()) | {u["role"]}), "is_employee": u.get("is_employee") is not False,
+            "roles": sorted(held.get(uid) or {u["role"]}), "is_employee": u.get("is_employee") is not False,
             "approval_limit": u.get("approval_limit"), "reports_to": u.get("reports_to"),
             "backup_approver_id": u.get("backup_approver_id"),
             "away_until": (away_by.get(uid) or {}).get("ends_at"),

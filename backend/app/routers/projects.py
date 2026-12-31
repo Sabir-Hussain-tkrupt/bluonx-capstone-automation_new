@@ -261,6 +261,14 @@ async def update_project(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only administrators are authorized to set or modify project budget.",
         )
+    # Phase 10 · Task 10.1: once the budget is baselined its total changes only
+    # through an executive-approved contingency top-up (the flat-budget rule).
+    if ("budget" in update_data and update_data["budget"] != existing.get("budget")
+            and existing.get("budget_status") == "baselined"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The budget is baselined: its total changes only through an executive-approved contingency top-up.",
+        )
 
     # Cross-field date check. The model validator catches both dates supplied
     # in one PATCH; here we also cover a partial update (only one supplied) by

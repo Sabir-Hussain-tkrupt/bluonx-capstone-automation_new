@@ -13698,11 +13698,274 @@ SELECT e.id, e.project_id, p.name AS project_name, e.name, e.beneficiary, e.cove
 DROP FUNCTION pg_temp.v415_patch(TEXT, TEXT, TEXT);
 
 
+-- ############################################################################
+--  SECTION 25: BONDS END WITH "COMPLETED", NOT "RELEASED" (v4.16)
+--  Migration: 20261231_bond_completed
+-- ############################################################################
+
+CREATE OR REPLACE FUNCTION pg_temp.v416_patch(p_fn TEXT, p_old TEXT, p_new TEXT)
+RETURNS VOID LANGUAGE plpgsql AS $$
+DECLARE
+  r   RECORD;
+  d   TEXT;
+  hit BOOLEAN := FALSE;
+BEGIN
+  FOR r IN
+    SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname || '.' || p.proname = p_fn
+  LOOP
+    d := pg_get_functiondef(r.oid);
+    IF position(p_new IN d) > 0 THEN
+      hit := TRUE;  -- already applied
+    ELSIF position(p_old IN d) > 0 THEN
+      EXECUTE replace(d, p_old, p_new);
+      hit := TRUE;
+    END IF;
+  END LOOP;
+  IF NOT hit THEN
+    RAISE EXCEPTION '4.16.0 migration: % does not contain the expected text. Was an earlier migration skipped?', p_fn;
+  END IF;
+END;
+$$;
+
+
+-- ============================================================================
+-- SECTION A: NEW STATUS 'completed' (bonds)
+-- ============================================================================
+DO $$
+DECLARE r RECORD;
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.escrows'::regclass AND contype = 'c'
+              AND conname = 'chk_escrows_status') THEN
+    RETURN;
+  END IF;
+  FOR r IN
+    SELECT conname FROM pg_constraint
+     WHERE conrelid = 'public.escrows'::regclass AND contype = 'c'
+       AND pg_get_constraintdef(oid) LIKE '%signed_off%'
+  LOOP
+    EXECUTE format('ALTER TABLE public.escrows DROP CONSTRAINT %I', r.conname);
+  END LOOP;
+  ALTER TABLE public.escrows ADD CONSTRAINT chk_escrows_status
+    CHECK (status IN ('planned', 'posted', 'works_built', 'inspection', 'corrections',
+                      'signed_off', 'released', 'completed', 'cancelled'));
+END $$;
+
+COMMENT ON COLUMN public.escrows.released_date IS
+  'Cash: the date the cash came back (released). Bond: the date it was marked completed (a bond returns no cash).';
+
+
+-- ============================================================================
+-- SECTION B: LIFECYCLE (fn_escrow_transition)
+-- ============================================================================
+-- Cash: signed off -> released. Bond: signed off -> completed (no cash comes
+-- back). HOA: complete at sign-off (4.15).
+SELECT pg_temp.v416_patch('public.fn_escrow_transition',
+$old$  IF p_to IN ('posted', 'released', 'cancelled') THEN$old$,
+$new$  IF p_to IN ('posted', 'released', 'completed', 'cancelled') THEN$new$);
+
+SELECT pg_temp.v416_patch('public.fn_escrow_transition',
+$old$    WHEN 'released'    THEN v_e.status = 'signed_off'$old$,
+$new$    WHEN 'released'    THEN v_e.status = 'signed_off' AND v_e.security_form = 'cash'
+    WHEN 'completed'   THEN v_e.status = 'signed_off' AND v_e.security_form = 'bond' AND v_e.beneficiary <> 'hoa'$new$);
+
+SELECT pg_temp.v416_patch('public.fn_escrow_transition',
+$old$  IF p_to = 'released' AND v_e.beneficiary = 'hoa' THEN$old$,
+$new$  IF p_to = 'released' AND v_e.security_form = 'bond' THEN
+    RAISE EXCEPTION 'A bond puts up no cash, so nothing comes back: mark it completed instead.' USING ERRCODE = 'PT409';
+  END IF;
+  IF p_to = 'released' AND v_e.beneficiary = 'hoa' THEN$new$);
+
+SELECT pg_temp.v416_patch('public.fn_escrow_transition',
+$old$    released_date    = CASE WHEN p_to = 'released' THEN$old$,
+$new$    released_date    = CASE WHEN p_to IN ('released', 'completed') THEN$new$);
+
+
+-- ============================================================================
+-- SECTION C: A COMPLETED BOND IS CLOSED
+-- ============================================================================
+SELECT pg_temp.v416_patch('public.fn_save_escrow',
+$old$    IF v_old.status IN ('released', 'cancelled') OR (v_old.beneficiary$old$,
+$new$    IF v_old.status IN ('released', 'completed', 'cancelled') OR (v_old.beneficiary$new$);
+
+SELECT pg_temp.v416_patch('public.fn_renew_escrow_bond',
+$old$IF v_e.security_form <> 'bond' OR v_e.status IN ('released', 'cancelled') THEN$old$,
+$new$IF v_e.security_form <> 'bond' OR v_e.status IN ('released', 'completed', 'cancelled') THEN$new$);
+
+-- Health / owner dashboard: a completed bond's premium and spent lines are spent.
+SELECT pg_temp.v416_patch('public.fn_project_health_inputs',
+$old$AND (e.status = 'released' OR (e.beneficiary = 'hoa' AND e.status = 'signed_off')) LIMIT 1), 0) AS paid$old$,
+$new$AND (e.status IN ('released', 'completed') OR (e.beneficiary = 'hoa' AND e.status = 'signed_off')) LIMIT 1), 0) AS paid$new$);
+
+
+-- ============================================================================
+-- SECTION D: EXISTING BONDS MARKED RELEASED BECOME COMPLETED
+-- ============================================================================
+DO $$
+BEGIN
+  PERFORM set_config('bluonx.financial_write', 'on', TRUE);
+  UPDATE public.escrows SET status = 'completed'
+   WHERE security_form = 'bond' AND status = 'released' AND deleted_at IS NULL;
+  -- escrow_events is append-only: their old 'released' rows read as completed in the app.
+  PERFORM set_config('bluonx.financial_write', 'off', TRUE);
+END $$;
+
+
+DROP FUNCTION pg_temp.v416_patch(TEXT, TEXT, TEXT);
+
+
+-- ============================================================================
+--  SECTION 26: PHASE 10 — PERMISSIONS HARDENING & AUDIT TRAIL (v4.17)
+-- ============================================================================
+-- ============================================================================
+-- SECTION A: READ ACCESS ONLY FOR FINANCIAL ROLES (Task 10.4)
+-- ============================================================================
+DO $$
+DECLARE
+  t TEXT;
+BEGIN
+  FOREACH t IN ARRAY ARRAY[
+    'budget_templates', 'budget_template_lines', 'budget_lines', 'land_closings',
+    'contingency_buckets', 'contingency_ledger', 'variance_lines', 'variance_events',
+    'payment_approvals', 'payment_approval_events', 'escrows', 'escrow_defects',
+    'escrow_events', 'jurisdictions', 'property_taxes', 'accounting_periods',
+    'financial_settings', 'financial_alerts', 'approval_delegations',
+    'budget_line_date_changes', 'line_date_proposals', 'land_critical_dates',
+    'vendor_progress_reports', 'vendor_progress_photos', 'vendor_invoices'
+  ] LOOP
+    IF to_regclass('public.' || t) IS NULL THEN
+      CONTINUE;
+    END IF;
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', t || '_select_authenticated', t);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', t || '_select_financial', t);
+    EXECUTE format(
+      'CREATE POLICY %I ON public.%I FOR SELECT TO authenticated USING '
+      '((SELECT private.has_any_role(ARRAY[''project_manager'',''field_manager'',''executive'',''finance''])))',
+      t || '_select_financial', t);
+  END LOOP;
+END $$;
+
+-- user_roles stays readable by every active user (the app reads the signed-in
+-- person's own roles from it).
+
+
+-- ============================================================================
+-- SECTION B: FINANCIAL AUDIT TRAIL (Task 10.3)
+-- ============================================================================
+DROP VIEW IF EXISTS public.v_financial_audit_trail;
+
+CREATE VIEW public.v_financial_audit_trail
+WITH (security_invoker = true) AS
+WITH entries AS (
+  -- Contingency ledger: every movement of contingency money.
+  SELECT 'ledger:' || l.id::text           AS entry_id,
+         'contingency'::text               AS source,
+         l.created_at                      AS occurred_at,
+         l.project_id,
+         l.actor_user_id,
+         l.movement_type::text             AS action,
+         l.amount,
+         l.reason                          AS detail,
+         l.id                              AS ref_id
+    FROM public.contingency_ledger l
+
+  UNION ALL
+  -- Contingency top-up requests ...
+  SELECT 'topup-req:' || b.id::text, 'top_up', b.requested_at, b.project_id, b.requested_by,
+         'top_up_requested', b.requested_amount, b.reason, b.id
+    FROM public.contingency_buckets b
+   WHERE b.bucket_kind = 'top_up'
+
+  UNION ALL
+  -- ... and their decisions (executive only).
+  SELECT 'topup-dec:' || b.id::text, 'top_up', b.decided_at, b.project_id, b.decided_by,
+         'top_up_' || b.status, COALESCE(b.approved_amount, b.requested_amount), b.decision_note, b.id
+    FROM public.contingency_buckets b
+   WHERE b.bucket_kind = 'top_up' AND b.decided_at IS NOT NULL
+
+  UNION ALL
+  -- Payment approvals: request, confirmation, each approval, rejection, hand-off.
+  SELECT 'payment:' || e.id::text, 'payment', e.created_at, e.project_id, e.actor_user_id,
+         'payment_' || e.event_type, p.amount, e.note, e.payment_approval_id
+    FROM public.payment_approval_events e
+    JOIN public.payment_approvals p ON p.id = e.payment_approval_id
+
+  UNION ALL
+  -- Variances (change orders).
+  SELECT 'variance:' || e.id::text, 'variance', e.created_at, e.project_id, e.actor_user_id,
+         'variance_' || e.event_type, COALESCE(e.amount_after, e.amount_before), e.note, e.variance_id
+    FROM public.variance_events e
+
+  UNION ALL
+  -- Escrows, bonds and HOA items.
+  SELECT 'escrow:' || e.id::text, 'escrow', e.created_at, e.project_id, e.actor_user_id,
+         'escrow_' || e.event_type, x.secured_amount,
+         concat_ws(' · ', x.name, e.note), e.escrow_id
+    FROM public.escrow_events e
+    JOIN public.escrows x ON x.id = e.escrow_id
+
+  UNION ALL
+  -- Financial alert decisions (proceed / hold).
+  SELECT 'alert:' || a.id::text, 'alert', a.decided_at, a.project_id, a.decided_by,
+         'alert_' || a.decision, a.contingency_remaining,
+         concat_ws(' · ', a.alert_type, a.decision_reason), a.id
+    FROM public.financial_alerts a
+   WHERE a.decided_at IS NOT NULL
+
+  UNION ALL
+  -- Date changes on budget lines.
+  SELECT 'date:' || d.id::text, 'date_change', d.created_at, d.project_id, d.actor_user_id,
+         'date_change_' || d.source, NULL::numeric,
+         concat_ws(' · ',
+           format('%s – %s → %s – %s', d.old_start_date, d.old_end_date, d.new_start_date, d.new_end_date),
+           d.reason),
+         d.budget_line_id
+    FROM public.budget_line_date_changes d
+
+  UNION ALL
+  -- Month closes (company-wide: no project).
+  SELECT 'close:' || ap.id::text, 'month_close', ap.closed_at, NULL::uuid, ap.closed_by,
+         'month_closed', NULL::numeric,
+         concat_ws(' · ', to_char(ap.period_month, 'Mon YYYY'), ap.notes), ap.id
+    FROM public.accounting_periods ap
+   WHERE ap.status = 'closed' AND ap.closed_at IS NOT NULL
+
+  UNION ALL
+  -- Finance hand-offs (PO sent to finance after the last approval).
+  SELECT 'handoff:' || h.id::text, 'handoff', COALESCE(h.sent_at, h.created_at), h.project_id,
+         COALESCE(p.executive_approved_by, p.manager_approved_by),
+         'handoff_' || h.status, h.amount, 'PO ' || h.po_number, h.payment_approval_id
+    FROM public.finance_handoffs h
+    JOIN public.payment_approvals p ON p.id = h.payment_approval_id
+)
+SELECT e.entry_id,
+       e.source,
+       e.occurred_at,
+       e.project_id,
+       pr.name                                 AS project_name,
+       e.actor_user_id,
+       COALESCE(u.full_name, u.email)          AS actor_name,
+       e.action,
+       e.amount,
+       e.detail,
+       e.ref_id
+  FROM entries e
+  LEFT JOIN public.projects pr ON pr.id = e.project_id
+  LEFT JOIN public.users u ON u.id = e.actor_user_id;
+
+COMMENT ON VIEW public.v_financial_audit_trail IS
+  'Phase 10 · Task 10.3: who, what, when and amount for every financial action (contingency ledger, top-ups, payment approvals, variances, escrows, alert decisions, date changes, month closes, finance hand-offs). security_invoker = true so caller RLS applies.';
+
+REVOKE ALL ON public.v_financial_audit_trail FROM PUBLIC, anon;
+GRANT SELECT ON public.v_financial_audit_trail TO authenticated, service_role;
+
+
 -- ============================================================================
 -- VERSION MARKER
 -- ============================================================================
 INSERT INTO public.financial_settings (setting_key, value, description)
-VALUES ('schema_version', '"4.15.0 (20261229_escrow_spent_percent)"'::jsonb,
+VALUES ('schema_version', '"4.17.0 (20261231_phase10_permissions_audit)"'::jsonb,
         'Last financial migration applied to this database. Written by the migration itself.')
 ON CONFLICT (setting_key) DO UPDATE SET value = EXCLUDED.value;
 

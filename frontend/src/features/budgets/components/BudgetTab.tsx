@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ROUTES } from '@/constants/routes';
 import { Download, MoreHorizontal, Plus, RefreshCw, RotateCcw, Upload } from 'lucide-react';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
@@ -75,6 +77,9 @@ export function BudgetTab({ projectId, readOnly = false }: BudgetTabProps) {
   const reorderLines = useReorderBudgetLines(projectId);
   const contingencySettings = useContingencySettings();
   const health = useFinancialHealth(projectId, summaryQuery.data?.budget_status === 'baselined');
+  const navigate = useNavigate();
+  // Phase 10 · Task 10.3: this project's audit trail.
+  const canAudit = useHasRole('project_manager', 'executive', 'finance');
 
   const [view, setView] = useState<View>('lines');
   const [showCreate, setShowCreate] = useState(false);
@@ -380,6 +385,11 @@ export function BudgetTab({ projectId, readOnly = false }: BudgetTabProps) {
           >
             <DropdownMenuItem onClick={() => handleExport('xlsx')}>Excel (.xlsx)</DropdownMenuItem>
             <DropdownMenuItem onClick={() => handleExport('csv')}>CSV</DropdownMenuItem>
+            {canAudit && (
+              <DropdownMenuItem onClick={() => navigate(`${ROUTES.FINANCIAL_AUDIT}?project=${projectId}`)}>
+                Audit trail
+              </DropdownMenuItem>
+            )}
           </DropdownMenu>
           {canEdit && (
             <DropdownMenu

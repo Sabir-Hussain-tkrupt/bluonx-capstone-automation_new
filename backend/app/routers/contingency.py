@@ -20,7 +20,8 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from supabase import Client
 
-from app.core.auth import get_current_active_user, require_admin, require_roles
+from app.core.auth import require_admin, require_roles
+from app.core.permissions import require
 from app.core.supabase_client import get_supabase
 from app.models.contingency import (
     BiddingCompleteRequest,
@@ -46,7 +47,7 @@ def _http(exc: FinancialError) -> HTTPException:
 @router.get("/projects/{project_id}/contingency")
 async def get_contingency(
     project_id: UUID,
-    user: dict = Depends(get_current_active_user),
+    user: dict = Depends(require("financial.view")),
     db: Client = Depends(get_supabase),
 ):
     """Contingency panel: amount, % of the base, buckets, top-ups, checkpoint."""
@@ -59,7 +60,7 @@ async def get_contingency(
 @router.get("/projects/{project_id}/contingency/ledger")
 async def get_ledger(
     project_id: UUID,
-    user: dict = Depends(get_current_active_user),
+    user: dict = Depends(require("financial.view")),
     db: Client = Depends(get_supabase),
 ):
     """Every contingency movement with the running balance overall and per bucket."""
@@ -73,7 +74,7 @@ async def get_ledger(
 @router.get("/projects/{project_id}/contingency/ledger/export")
 async def export_ledger(
     project_id: UUID,
-    user: dict = Depends(get_current_active_user),
+    user: dict = Depends(require("financial.view")),
     db: Client = Depends(get_supabase),
 ):
     """Download the ledger as CSV."""
@@ -193,7 +194,7 @@ async def request_top_up(
 async def decide_top_up(
     bucket_id: UUID,
     payload: TopUpDecision,
-    user: dict = Depends(get_current_active_user),
+    user: dict = Depends(require("contingency.approve_top_up")),
     db: Client = Depends(get_supabase),
     email_service: EmailService = Depends(get_email_service),
 ):
@@ -218,7 +219,7 @@ async def decide_top_up(
 @router.post("/contingency-top-ups/{bucket_id}/cancel")
 async def cancel_top_up(
     bucket_id: UUID,
-    user: dict = Depends(get_current_active_user),
+    user: dict = Depends(require("contingency.request_top_up")),
     db: Client = Depends(get_supabase),
 ):
     """Withdraw a pending top-up request (the requester or an admin)."""
@@ -235,7 +236,7 @@ async def cancel_top_up(
 
 @router.get("/financial-settings/contingency")
 async def get_contingency_settings(
-    user: dict = Depends(get_current_active_user),
+    user: dict = Depends(require("financial.view")),
     db: Client = Depends(get_supabase),
 ):
     """Default contingency %, bidding target / escalation %, finance and sales emails."""

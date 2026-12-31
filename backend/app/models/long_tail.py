@@ -80,7 +80,8 @@ class EscrowSave(BluOnXBase):
 
 
 class EscrowTransition(BluOnXBase):
-    to: Literal["posted", "works_built", "inspection", "corrections", "signed_off", "released", "cancelled"]
+    to: Literal["posted", "works_built", "inspection", "corrections", "signed_off", "released", "completed",
+                "cancelled"]
     on: date | None = None
     note: str | None = Field(default=None, max_length=4000)
     signoff_by: str | None = Field(default=None, max_length=255)

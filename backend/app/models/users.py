@@ -15,7 +15,9 @@ from pydantic import EmailStr
 from app.models.common import BluOnXBase
 
 
-FinancialRole = Literal["field_manager", "executive", "finance"]
+# Roles set on the Roles screen. "project_manager" can be removed (Phase 10),
+# so a person can be, say, only a field manager. "admin" is the base role.
+FinancialRole = Literal["project_manager", "field_manager", "executive", "finance"]
 
 
 class UserInviteRequest(BluOnXBase):

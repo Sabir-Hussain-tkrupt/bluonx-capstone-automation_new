@@ -256,6 +256,13 @@ def invite_user(
         logger.error(
             "Invite for %s succeeded but stamping invited_by failed: %s", email, exc
         )
+    # Phase 10: invited without "project manager" (e.g. only a field manager):
+    # the profile trigger always writes the base role, so take it off again.
+    if roles and role != "admin" and "project_manager" not in roles:
+        try:
+            _apply_financial_roles(db, new_id, roles, None, actor_id=admin_id)
+        except HTTPException:
+            logger.error("Invite for %s succeeded but removing the project manager role failed", email)
 
     read = (
         db.table("users")
@@ -460,7 +467,10 @@ def resend_invite(db: Client, target_id) -> dict:
 # The base role stays in users.role (admin | project_manager). Financial roles
 # (field_manager, executive, finance) live in user_roles; one person may hold
 # several. Rows are never deleted: a revoke stamps revoked_at for the audit.
-FINANCIAL_ROLE_NAMES = ("field_manager", "executive", "finance")
+# Roles an admin sets on the Roles screen. "project_manager" can be removed
+# (Phase 10), so someone can be, say, only a field manager; "admin" is the
+# base role and is changed on the user itself.
+FINANCIAL_ROLE_NAMES = ("project_manager", "field_manager", "executive", "finance")
 
 
 def _invite_metadata(full_name: str, role: str, roles, is_employee: bool) -> dict:
@@ -499,7 +509,7 @@ def _with_roles(db: Client, rows: list[dict]) -> list[dict]:
     out = []
     for row in rows:
         uid = str(row.get("id"))
-        roles = by_user.get(uid, set()) | {row.get("role")}
+        roles = by_user.get(uid) or {row.get("role")}
         out.append(
             {
                 **row,
@@ -513,8 +523,13 @@ def _with_roles(db: Client, rows: list[dict]) -> list[dict]:
 def _apply_financial_roles(
     db: Client, target_id, roles: list[str], is_employee: bool | None, actor_id
 ) -> None:
-    """Make the user's active financial roles exactly `roles` (base role untouched)."""
+    """Make the user's active roles exactly `roles` (admin is untouched).
+
+    "project_manager" is managed too (Phase 10), except when no role at all is
+    asked for: a person is never left with no role.
+    """
     wanted = {r for r in roles if r in FINANCIAL_ROLE_NAMES}
+    managed = set(FINANCIAL_ROLE_NAMES) if wanted else set(FINANCIAL_ROLE_NAMES) - {"project_manager"}
     try:
         resp = (
             db.table("user_roles")
@@ -526,7 +541,7 @@ def _apply_financial_roles(
         current = {r["role"]: r["id"] for r in (resp.data or [])}
         now = datetime.now(timezone.utc).isoformat()
         for role_name, row_id in current.items():
-            if role_name in FINANCIAL_ROLE_NAMES and role_name not in wanted:
+            if role_name in managed and role_name not in wanted:
                 db.table("user_roles").update(
                     {"revoked_at": now, "revoked_by": str(actor_id)}
                 ).eq("id", row_id).execute()
@@ -551,8 +566,13 @@ def _apply_financial_roles(
 def set_user_roles(
     db: Client, admin_id, target_id, roles: list[str], is_employee: bool | None
 ) -> dict:
-    """Admin: replace a user's financial roles and optionally the employee flag."""
+    """Admin: replace a user's roles and optionally the employee flag."""
     row = _get_active_user_row(db, target_id)
+    if row.get("role") != "admin" and not any(r in FINANCIAL_ROLE_NAMES for r in roles):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Give the person at least one role.",
+        )
     _apply_financial_roles(db, target_id, roles, is_employee, actor_id=admin_id)
     confirmed = _confirmed_at_by_id(db).get(str(target_id))
     return _with_roles(db, [{**row, "status": _derive_status(row, confirmed)}])[0]

@@ -60,6 +60,7 @@ from app.routers import (
     variances,
     vendors,
     webhooks,
+    org_audit,
 )
 
 
@@ -183,3 +184,4 @@ app.include_router(scheduler_health.router, prefix=_v1, tags=["Scheduler"])
 app.include_router(docusign_health.router, prefix=_v1, tags=["DocuSign"])
 app.include_router(vendor_auth.router, prefix=_v1, tags=["Vendor Auth"])
 app.include_router(vendor_portal.router, prefix=_v1, tags=["Vendor Portal"])
+app.include_router(org_audit.router, prefix=_v1, tags=["Audit & Organisation"])

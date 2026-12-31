@@ -66,7 +66,7 @@ export function LongTailTab({ projectId, readOnly = false }: { projectId: string
 
       <Card
         title="Escrows"
-        subtitle="Each carries two budget lines: the bond / insurance premium and the spent amount (default 10% of the protection). A cash escrow gets the protection less the spent amount back on release."
+        subtitle="Each carries two budget lines: the bond premium and the spent amount (default 10% of the works). A cash escrow gets the protection less the spent amount back on release; a bond puts up no cash, so nothing comes back and it ends as Completed."
         padding="md"
         actions={
           <div className="flex flex-wrap gap-2">
@@ -259,7 +259,9 @@ function EscrowTable({ escrows, hoa = false, canEdit, onOpen, onEdit }: EscrowTa
               <td className="px-4 py-3">
                 <StatusBadge status={escrowStatusLabel(e.status, e.beneficiary)} variant={ESCROW_STATUS[e.status].variant} size="sm" />
                 {!hoa && !e.released_date && e.expected_release_date && (
-                  <div className="mt-1 text-xs text-secondary-500">Release {formatDateOnly(e.expected_release_date)}</div>
+                  <div className="mt-1 text-xs text-secondary-500">
+                    {e.security_form === 'bond' ? 'Completion' : 'Release'} {formatDateOnly(e.expected_release_date)}
+                  </div>
                 )}
               </td>
               <td className="px-2 py-3 text-right">

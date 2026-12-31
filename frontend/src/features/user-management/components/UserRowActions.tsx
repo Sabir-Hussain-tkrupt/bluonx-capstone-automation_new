@@ -148,7 +148,7 @@ export function UserRowActions({ user, currentUserId }: UserRowActionsProps) {
 
         {!isDeleted && (
           <DropdownMenuItem icon={<Briefcase className="h-4 w-4" />} onClick={() => setEditingRoles(true)}>
-            Financial roles…
+            Roles…
           </DropdownMenuItem>
         )}
         {!isDeleted && (

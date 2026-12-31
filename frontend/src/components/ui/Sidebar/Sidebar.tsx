@@ -133,7 +133,7 @@ export function Sidebar({
       </button>
 
       {/* Navigation sections */}
-      <div className="flex-1 overflow-y-auto py-4">
+      <div className="scrollbar-slim flex-1 overflow-y-auto py-4">
         {sections.map((section, sectionIdx) => (
           <div key={section.title ?? sectionIdx} className={cn(sectionIdx > 0 && 'mt-6')}>
             {section.title && !collapsed && (

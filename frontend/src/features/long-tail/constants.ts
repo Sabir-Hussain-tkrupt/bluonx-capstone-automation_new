@@ -8,6 +8,7 @@ export const ESCROW_STATUS: Record<string, { label: string; variant: StatusVaria
   corrections: { label: 'Corrections', variant: 'warning' },
   signed_off: { label: 'Government sign-off', variant: 'success' },
   released: { label: 'Released', variant: 'success' },
+  completed: { label: 'Completed', variant: 'success' },
   cancelled: { label: 'Cancelled', variant: 'neutral' },
 };
 
@@ -19,6 +20,7 @@ export const STEP_LABEL: Record<string, string> = {
   corrections: 'Start corrections',
   signed_off: 'Record government sign-off',
   released: 'Mark released',
+  completed: 'Mark completed',
   cancelled: 'Cancel escrow',
 };
 
@@ -28,7 +30,7 @@ export const escrowStatusLabel = (status: string, beneficiary: string) =>
 
 /** Still to finish: not released or cancelled, and an HOA not yet signed off. */
 export const escrowIsOpen = (e: { status: string; beneficiary: string }) =>
-  !['released', 'cancelled'].includes(e.status) && !(e.beneficiary === 'hoa' && e.status === 'signed_off');
+  !['released', 'completed', 'cancelled'].includes(e.status) && !(e.beneficiary === 'hoa' && e.status === 'signed_off');
 
 export const stepLabel = (step: string, beneficiary: string) => {
   if (beneficiary !== 'hoa') return STEP_LABEL[step];
